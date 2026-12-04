@@ -2,9 +2,9 @@
 /// and retention-safe monetization frequency policy for PRISM FORGE.
 library;
 
-/// Three opt-in, zero-pay-to-win Rewarded Video placements tailored to PRISM FORGE.
+/// Five opt-in, zero-pay-to-win Rewarded placements tailored to PRISM FORGE.
 enum RewardedPlacement {
-  /// Clears center 3x3 + restores 100% energy (+20s in Blitz) on Game Over (max 1/run).
+  /// Clears center 3x3 + restores 100% energy (+20s Blitz / +8 moves) on Game Over (max 1/run).
   rescueRevive,
 
   /// Instant +100% Tactical Energy charge for 3x3 Quantum Nova (max 2/run).
@@ -12,6 +12,12 @@ enum RewardedPlacement {
 
   /// Instantly tempers the piece waiting in the Prism Anvil into 🌈 Wildcard + ★ (max 1/run).
   instantTemper,
+
+  /// Doubles the daily login chest reward bundle (2× Shards + Hints + Novas).
+  doubleDailyReward,
+
+  /// Grants an instant AI Best-Move Tactical Hint when out of free hints.
+  tacticalHint,
 }
 
 /// Ad format identifier for impression-level revenue reporting (`onPaidEvent`).
@@ -137,6 +143,8 @@ class AdFrequencyPolicy {
     _lastRewardedAt = now ?? DateTime.now();
     switch (placement) {
       case RewardedPlacement.rescueRevive:
+      case RewardedPlacement.doubleDailyReward:
+      case RewardedPlacement.tacticalHint:
         break;
       case RewardedPlacement.energyBoost:
         _energyBoostsUsedInRun++;

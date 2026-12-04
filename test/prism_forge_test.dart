@@ -35,10 +35,15 @@ void main() {
       );
       expect(find.text('Tropik'), findsOneWidget);
 
-      // Open Trophy Vault (zero forced login + UMP Ad Privacy + Privacy Policy!)
+      // Open Trophy Vault (zero forced login + Daily Missions + Haptics/FX toggles + UMP Ad Privacy!)
       await tester.tap(find.byKey(const ValueKey<String>('trophy_button')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Kupa Vitrini'), findsOneWidget);
+      expect(find.textContaining('Günlük Görevler'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('toggle_haptics_button')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey<String>('privacy_options_button')),
         findsOneWidget,
@@ -47,6 +52,29 @@ void main() {
         find.byKey(const ValueKey<String>('privacy_policy_button')),
         findsOneWidget,
       );
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      // Open 7-Day Daily Crystal Chest and claim Day 1 standard reward!
+      await tester.tap(find.byKey(const ValueKey<String>('daily_chest_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Günlük Kristal Sandığı'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('claim_daily_1x_button')),
+      );
+      await tester.pumpAndSettle();
+      // Initial 2 hints + Day 1 (+1 hint) = 3 hints shown on hint_button!
+      expect(find.text('💡3'), findsOneWidget);
+
+      // Tap Tactical Hint button -> highlights optimal move and consumes 1 hint (3 -> 2)!
+      await tester.tap(find.byKey(const ValueKey<String>('hint_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('💡2'), findsOneWidget);
+
+      // Open interactive bilingual Mastery Guide (How To Play) and dismiss
+      await tester.tap(find.byKey(const ValueKey<String>('how_to_play_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ustalık Rehberi'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
 

@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 
 import '../audio/prism_audio.dart';
 import '../audio/prism_synth.dart';
+import '../engine/daily_rewards.dart';
 import '../engine/models.dart';
 import '../engine/prism_engine.dart';
 import '../engine/quest_stages.dart';
@@ -29,6 +30,8 @@ import '../services/ad_service.dart';
 import '../storage/prism_storage.dart';
 import '../theme/prism_themes.dart';
 import 'board/prism_board_painter.dart';
+import 'widgets/daily_chest_sheet.dart';
+import 'widgets/how_to_play_sheet.dart';
 import 'widgets/stage_intro_banner.dart';
 import 'widgets/stage_picker_sheet.dart';
 import 'widgets/trophy_hub_sheet.dart';
@@ -80,6 +83,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   int? _draggingSlot;
   Offset? _dragGlobalPos;
   PlacementPreview? _activePreview;
+  PrismHint? _activeHint;
   bool _novaMode = false;
   GridPoint? _novaHover;
   String? _kineticBanner;
@@ -98,6 +102,23 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       ? PrismThemes.vibrantForStage(_save.themeId, _engine.questStageNumber)
       : PrismThemes.vibrantForStage(_save.themeId, _endlessRealmTier + 1);
   AppLocale get _locale => _save.locale;
+  String get _todayDateKey => PrismEngine.formatDateKey(DateTime.now());
+  int? get _claimableDailyDay => DailyRewardCatalog.computeNextClaimDay(
+    currentStreak: _save.loginStreak,
+    lastClaimDateKey: _save.lastClaimDateKey,
+    todayKey: _todayDateKey,
+  );
+  List<DailyMissionSpec> get _todayMissions =>
+      DailyMissionCatalog.forDate(_todayDateKey);
+
+  PrismSaveData _syncDailyMissionsDate(PrismSaveData data) {
+    if (data.missionDateKey == _todayDateKey) return data;
+    return data.copyWith(
+      missionDateKey: _todayDateKey,
+      missionProgress: const <String, int>{},
+      claimedMissionIds: const <String>{},
+    );
+  }
 
   PrismPiece? _pieceForSlot(int? slot) {
     if (slot == null) return null;
@@ -147,7 +168,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   }
 
   Future<void> _loadSave() async {
-    final loaded = await widget.storage.load();
+    final loaded = _syncDailyMissionsDate(await widget.storage.load());
     if (!mounted) return;
     final startStage = loaded.currentQuestStage;
     final initialTheme =
@@ -472,6 +493,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       _selectedSlot = null;
       _draggingSlot = null;
       _activePreview = null;
+      _activeHint = null;
       _novaMode = false;
       _novaHover = null;
       _particles.clear();
@@ -603,6 +625,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     setState(() {
       _selectedSlot = null;
       _activePreview = null;
+      _activeHint = null;
     });
 
     if (outcome.linesCleared > 0 || outcome.synthesizedCores.isNotEmpty) {
@@ -700,6 +723,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   }
 
   void _recordOutcomeStatsAndTrophies(MoveOutcome outcome) {
+    _save = _syncDailyMissionsDate(_save);
     final prev = _save.stats;
     final nextStats = prev.copyWith(
       totalLinesCleared: prev.totalLinesCleared + outcome.linesCleared,
@@ -717,7 +741,44 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       maxStreakReached: math.max(prev.maxStreakReached, _engine.streak),
       feverCount: prev.feverCount + (outcome.enteredFever ? 1 : 0),
     );
-    _save = _save.copyWith(stats: nextStats);
+
+    // Track 3 Rotating Daily Missions live!
+    final nextMissions = Map<String, int>.from(_save.missionProgress);
+    for (final m in _todayMissions) {
+      final delta = switch (m.metric) {
+        DailyMissionMetric.linesCleared => outcome.linesCleared,
+        DailyMissionMetric.resonances => outcome.triggeredResonance ? 1 : 0,
+        DailyMissionMetric.frostCracked => outcome.crackedFrostCount,
+        DailyMissionMetric.locksBroken => outcome.brokenLockCount,
+        DailyMissionMetric.synthesizedCores => outcome.synthesizedCores.length,
+        DailyMissionMetric.refractionChains => outcome.refractionBeams.length,
+        DailyMissionMetric.temperedWildcards => outcome.forgeTempered ? 1 : 0,
+        DailyMissionMetric.stagesCleared =>
+          (outcome.objectiveCompleted && _engine.mode == GameMode.quest)
+              ? 1
+              : 0,
+      };
+      if (delta > 0) {
+        final cur = nextMissions[m.id] ?? 0;
+        nextMissions[m.id] = math.min(m.target, cur + delta);
+      }
+    }
+
+    // Grant 💎 Prism Shards for Quest / Boss / Daily clears!
+    var bonusShards = 0;
+    if (outcome.objectiveCompleted) {
+      if (_engine.mode == GameMode.quest) {
+        bonusShards = _engine.isBossStage ? 50 : 20;
+      } else if (_engine.mode == GameMode.daily) {
+        bonusShards = 35;
+      }
+    }
+
+    _save = _save.copyWith(
+      stats: nextStats,
+      missionProgress: nextMissions,
+      prismShards: _save.prismShards + bonusShards,
+    );
 
     final newlyUnlocked = AchievementCatalog.evaluateNewUnlocks(
       existingIds: _save.unlockedAchievementIds,
@@ -841,6 +902,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   }
 
   void _openTrophyHub() {
+    _save = _syncDailyMissionsDate(_save);
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -855,12 +917,227 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             await widget.gamesService.signInOptional();
             if (mounted) setState(() {});
           },
+          todayMissions: _todayMissions,
+          onClaimMission: _claimDailyMission,
+          onToggleHaptics: _toggleHaptics,
+          onToggleReducedMotion: _toggleReducedMotion,
           privacyOptionsRequired: widget.adService.isPrivacyOptionsRequired,
           onTapPrivacyOptions: () =>
               unawaited(widget.adService.showPrivacyOptionsForm()),
         ),
       ),
     );
+  }
+
+  void _applyDailyClaim(int day, {required bool doubled}) {
+    final spec = DailyRewardCatalog.forDay(day);
+    final bundle = doubled ? spec.reward.doubled() : spec.reward;
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: _save.prismShards + bundle.shards,
+        bonusHints: _save.bonusHints + bundle.hints,
+        bonusNovas: _save.bonusNovas + bundle.novas,
+        loginStreak: day,
+        lastClaimDateKey: _todayDateKey,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.achievementUnlock);
+    final suffix = doubled ? ' (2×!)' : '';
+    _showBanner(
+      _locale == AppLocale.tr
+          ? '🎁 +${bundle.shards}💎 Gün $day$suffix'
+          : '🎁 +${bundle.shards}💎 Day $day$suffix',
+      _palette.prismGold,
+    );
+  }
+
+  Future<void> _handleRewardedDoubleDaily(int day) async {
+    final earned = await _runWithMutedAudio(
+      () => widget.adService.showRewarded(RewardedPlacement.doubleDailyReward),
+    );
+    if (!mounted) return;
+    if (!earned) {
+      _showAdLoadingNotice();
+      return;
+    }
+    _applyDailyClaim(day, doubled: true);
+  }
+
+  void _buyHintWithShards() {
+    if (_save.prismShards < DailyChestSheet.hintShardCost) return;
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: _save.prismShards - DailyChestSheet.hintShardCost,
+        bonusHints: _save.bonusHints + 1,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.prismTempered);
+    _showBanner(
+      _locale == AppLocale.tr ? '💡 +1 Taktik İpucu!' : '💡 +1 Tactical Hint!',
+      _palette.prismGold,
+    );
+  }
+
+  void _buyNovaWithShards() {
+    if (_save.prismShards < DailyChestSheet.novaShardCost) return;
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: _save.prismShards - DailyChestSheet.novaShardCost,
+        bonusNovas: _save.bonusNovas + 1,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.prismTempered);
+    _showBanner(
+      _locale == AppLocale.tr ? '⚡ +1 Nova Şarjı!' : '⚡ +1 Nova Charge!',
+      _palette.prismGold,
+    );
+  }
+
+  void _openDailyChest() {
+    final claimDay = _claimableDailyDay;
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
+        builder: (context) => DailyChestSheet(
+          palette: _palette,
+          locale: _locale,
+          save: _save,
+          claimableDay: claimDay,
+          onClaimStandard: () {
+            if (claimDay != null) {
+              _applyDailyClaim(claimDay, doubled: false);
+            }
+          },
+          onClaimDoubled: () {
+            if (claimDay != null) {
+              unawaited(_handleRewardedDoubleDaily(claimDay));
+            }
+          },
+          onBuyHint: _buyHintWithShards,
+          onBuyNova: _buyNovaWithShards,
+        ),
+      ),
+    );
+  }
+
+  void _openHowToPlay() {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
+        builder: (context) => HowToPlaySheet(
+          palette: _palette,
+          locale: _locale,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleTacticalHint() async {
+    if (_engine.isGameOver || _engine.isVictory) return;
+    final hint = _engine.findBestMoveHint();
+    if (hint == null) return;
+
+    if (_save.bonusHints > 0) {
+      setState(() {
+        _save = _save.copyWith(bonusHints: _save.bonusHints - 1);
+        _activeHint = hint;
+        _selectedSlot = hint.slotIndex;
+        _novaMode = false;
+      });
+      unawaited(widget.storage.save(_save));
+      widget.audio.playCue(PrismSoundCue.prismTempered);
+      _showBanner(
+        _locale == AppLocale.tr ? '💡 EN İYİ HAMLE!' : '💡 BEST MOVE!',
+        _palette.prismGold,
+      );
+      return;
+    }
+
+    final earned = await _runWithMutedAudio(
+      () => widget.adService.showRewarded(RewardedPlacement.tacticalHint),
+    );
+    if (!mounted) return;
+    if (!earned) {
+      _showAdLoadingNotice();
+      return;
+    }
+    setState(() {
+      _activeHint = hint;
+      _selectedSlot = hint.slotIndex;
+      _novaMode = false;
+    });
+    widget.audio.playCue(PrismSoundCue.prismTempered);
+    _showBanner(
+      _locale == AppLocale.tr ? '💡 TAKTİK İPUCU!' : '💡 TACTICAL HINT!',
+      _palette.prismGold,
+    );
+  }
+
+  void _handleUseBonusNova() {
+    if (_save.bonusNovas <= 0 ||
+        _engine.energy >= PrismEngine.novaEnergyCost ||
+        _engine.isGameOver ||
+        _engine.isVictory) {
+      return;
+    }
+    _engine.grantEnergyBoost();
+    setState(() {
+      _save = _save.copyWith(bonusNovas: _save.bonusNovas - 1);
+      _activeHint = null;
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.prismTempered);
+    _showBanner(
+      _locale == AppLocale.tr ? '⚡ +100% NOVA ŞARJI!' : '⚡ +100% NOVA CHARGE!',
+      _palette.prismGold,
+    );
+  }
+
+  void _claimDailyMission(DailyMissionSpec m) {
+    final cur = _save.missionProgress[m.id] ?? 0;
+    if (cur < m.target || _save.claimedMissionIds.contains(m.id)) return;
+    final nextClaimed = Set<String>.from(_save.claimedMissionIds)..add(m.id);
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: _save.prismShards + m.reward.shards,
+        bonusHints: _save.bonusHints + m.reward.hints,
+        bonusNovas: _save.bonusNovas + m.reward.novas,
+        claimedMissionIds: nextClaimed,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.achievementUnlock);
+    _showBanner(
+      '🎯 +${m.reward.shards}💎',
+      _palette.prismGold,
+    );
+  }
+
+  void _toggleHaptics() {
+    final next = !_save.hapticsEnabled;
+    widget.audio.hapticsEnabled = next;
+    setState(() => _save = _save.copyWith(hapticsEnabled: next));
+    unawaited(widget.storage.save(_save));
+  }
+
+  void _toggleReducedMotion() {
+    final next = !_save.reducedMotion;
+    setState(() {
+      _save = _save.copyWith(reducedMotion: next);
+      if (next) {
+        _ticker.stop();
+      } else {
+        _ticker.repeat();
+      }
+    });
+    unawaited(widget.storage.save(_save));
   }
 
   void _handleAnvilTap() {
@@ -874,6 +1151,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         setState(() {
           _selectedSlot = null;
           _activePreview = null;
+          _activeHint = null;
         });
         return;
       }
@@ -893,6 +1171,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         setState(() {
           _selectedSlot = null;
           _activePreview = null;
+          _activeHint = null;
         });
       }
     }
@@ -912,6 +1191,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       setState(() {
         _selectedSlot = slot;
         _activePreview = null;
+        _activeHint = null;
       });
     }
   }
@@ -934,10 +1214,12 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       }
     }
     _checkEndlessRealmEvolution();
+    _recordOutcomeStatsAndTrophies(outcome);
     _persistHighScores();
     setState(() {
       _novaMode = false;
       _novaHover = null;
+      _activeHint = null;
     });
   }
 
@@ -1096,40 +1378,50 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   }
 
   Widget _buildHeader(PrismPalette p) {
+    final hasDailyChest = _claimableDailyDay != null;
+    final hasClaimableMission = _todayMissions.any(
+      (m) =>
+          (_save.missionProgress[m.id] ?? 0) >= m.target &&
+          !_save.claimedMissionIds.contains(m.id),
+    );
     return Row(
       children: <Widget>[
         AnimatedContainer(
           duration: const Duration(milliseconds: 420),
-          width: 36,
-          height: 36,
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: <Color>[p.boardBackground, p.accent],
             ),
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
           ),
           alignment: Alignment.center,
           child: const Icon(
             Icons.diamond_rounded,
             color: Color(0xFFA5FAFF),
-            size: 20,
+            size: 19,
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                PrismStrings.appTitle.resolve(_locale),
-                style: TextStyle(
-                  color: p.ink,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.4,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  PrismStrings.appTitle.resolve(_locale),
+                  style: TextStyle(
+                    color: p.ink,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.3,
+                  ),
                 ),
               ),
               Text(
@@ -1138,27 +1430,37 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: p.mutedInk,
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
         ),
+        const SizedBox(width: 4),
+        _headerChip(
+          key: const ValueKey<String>('daily_chest_button'),
+          p: p,
+          icon: Icons.card_giftcard_rounded,
+          showBadge: hasDailyChest,
+          onTap: _openDailyChest,
+        ),
+        const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('trophy_button'),
           p: p,
           icon: Icons.emoji_events_rounded,
+          showBadge: hasClaimableMission,
           onTap: _openTrophyHub,
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('theme_button'),
           p: p,
           label: p.name.resolve(_locale),
           onTap: _cycleTheme,
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('sound_button'),
           p: p,
@@ -1167,7 +1469,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               : Icons.volume_off_rounded,
           onTap: _toggleSound,
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('lang_button'),
           p: p,
@@ -1183,33 +1485,58 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     required PrismPalette p,
     String? label,
     IconData? icon,
+    bool showBadge = false,
     required VoidCallback onTap,
   }) {
     return InkWell(
       key: key,
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
-        height: 34,
-        padding: EdgeInsets.symmetric(horizontal: icon != null ? 9 : 10),
-        decoration: BoxDecoration(
-          color: p.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: p.ink.withValues(alpha: 0.14)),
-        ),
-        alignment: Alignment.center,
-        child: icon != null
-            ? Icon(icon, size: 17, color: p.ink)
-            : Text(
-                label ?? '',
-                style: TextStyle(
-                  color: p.ink,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutCubic,
+            height: 33,
+            padding: EdgeInsets.symmetric(horizontal: icon != null ? 7 : 8),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: showBadge
+                    ? p.prismGold
+                    : p.ink.withValues(alpha: 0.14),
+                width: showBadge ? 1.5 : 1.0,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: icon != null
+                ? Icon(icon, size: 16.5, color: p.ink)
+                : Text(
+                    label ?? '',
+                    style: TextStyle(
+                      color: p.ink,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+          ),
+          if (showBadge)
+            Positioned(
+              top: -2,
+              right: -2,
+              child: Container(
+                width: 8.5,
+                height: 8.5,
+                decoration: BoxDecoration(
+                  color: p.prismGold,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: p.surface, width: 1.4),
                 ),
               ),
+            ),
+        ],
       ),
     );
   }
@@ -1592,6 +1919,11 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         _engine.energy >= PrismEngine.novaEnergyCost &&
         !_engine.isGameOver &&
         !_engine.isVictory;
+    final canUseBonusNova =
+        _save.bonusNovas > 0 &&
+        _engine.energy < PrismEngine.novaEnergyCost &&
+        !_engine.isGameOver &&
+        !_engine.isVictory;
     final canRewardedBoost =
         _engine.energy < PrismEngine.novaEnergyCost &&
         widget.adService.policy.canUseEnergyBoost &&
@@ -1649,6 +1981,32 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             ),
           ),
           const SizedBox(width: 6),
+          if (canUseBonusNova) ...<Widget>[
+            InkWell(
+              key: const ValueKey<String>('bonus_nova_button'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: _handleUseBonusNova,
+              child: Container(
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                decoration: BoxDecoration(
+                  color: p.accent.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.accent, width: 1.3),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '⚡${_save.bonusNovas}',
+                  style: TextStyle(
+                    color: p.ink,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
           if (canRewardedBoost) ...<Widget>[
             InkWell(
               key: const ValueKey<String>('rewarded_energy_button'),
@@ -1707,6 +2065,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               _novaMode = !_novaMode;
               _selectedSlot = null;
               _activePreview = null;
+              _activeHint = null;
             }),
           ),
         ],
@@ -1869,6 +2228,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                                 reducedMotion: _save.reducedMotion,
                                 hoverPiece: hoverPiece,
                                 preview: _activePreview,
+                                activeHint: _activeHint,
                                 novaMode: _novaMode,
                                 novaHover: _novaHover,
                                 isFever: _engine.isFeverActive,
@@ -2220,6 +2580,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   Widget _buildTraySlot(PrismPalette p, int index) {
     final piece = _engine.tray[index];
     final selected = _selectedSlot == index && piece != null;
+    final hinted = _activeHint?.slotIndex == index && piece != null;
     final isDragging = _draggingSlot == index;
     final fits = piece != null && _engine.canPlaceAnywhere(piece);
 
@@ -2277,16 +2638,29 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
-          color: p.surface,
+          color: hinted
+              ? p.prismGold.withValues(alpha: 0.16)
+              : p.surface,
           borderRadius: BorderRadius.circular(15),
           border: Border.all(
-            color: selected
+            color: hinted
+                ? p.prismGold
+                : selected
                 ? p.accent
                 : (piece != null && !fits)
                 ? const Color(0xCCF43F5E)
                 : p.ink.withValues(alpha: 0.14),
-            width: selected ? 2.4 : 1.2,
+            width: hinted ? 2.6 : (selected ? 2.4 : 1.2),
           ),
+          boxShadow: hinted
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: p.prismGold.withValues(alpha: 0.45),
+                    blurRadius: 10,
+                    spreadRadius: 1,
+                  ),
+                ]
+              : null,
         ),
         child: piece == null
             ? const SizedBox.shrink()
@@ -2312,6 +2686,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   Widget _buildAnvilSlot(PrismPalette p) {
     final piece = _engine.forgedPiece;
     final selected = _selectedSlot == _anvilSlotIndex && piece != null;
+    final hinted = _activeHint?.slotIndex == _anvilSlotIndex && piece != null;
     final isDragging = _draggingSlot == _anvilSlotIndex;
     final tempered = _engine.isForgeTempered;
 
@@ -2376,7 +2751,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       child: AnimatedBuilder(
         animation: _ticker,
         builder: (context, child) {
-          final pulse = tempered && !_save.reducedMotion
+          final pulse = (tempered || hinted) && !_save.reducedMotion
               ? 0.45 + 0.45 * math.sin(_ticker.value * math.pi * 4).abs()
               : 0.0;
           return AnimatedContainer(
@@ -2384,17 +2759,17 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             duration: const Duration(milliseconds: 220),
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
             decoration: BoxDecoration(
-              color: tempered
+              color: tempered || hinted
                   ? p.prismGold.withValues(alpha: 0.25)
                   : p.surfaceElevated,
               borderRadius: BorderRadius.circular(15),
               border: Border.all(
-                color: selected || tempered
+                color: selected || tempered || hinted
                     ? p.prismGold
                     : p.prismGold.withValues(alpha: 0.65),
-                width: selected || tempered ? 2.4 : 1.6,
+                width: hinted ? 2.6 : (selected || tempered ? 2.4 : 1.6),
               ),
-              boxShadow: tempered
+              boxShadow: tempered || hinted
                   ? <BoxShadow>[
                       BoxShadow(
                         color: p.prismGold.withValues(alpha: pulse * 0.55),
@@ -2509,6 +2884,10 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     final showInstantTemper =
         _engine.canInstantTemperForge &&
         widget.adService.policy.canUseInstantTemper;
+    final canHint = !_engine.isGameOver && !_engine.isVictory;
+    final hintLabel = _save.bonusHints > 0
+        ? '💡${_save.bonusHints}'
+        : '🎬💡';
 
     return Row(
       children: <Widget>[
@@ -2525,13 +2904,13 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           ),
         ),
         if (showInstantTemper) ...<Widget>[
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           InkWell(
             key: const ValueKey<String>('rewarded_temper_button'),
             borderRadius: BorderRadius.circular(10),
             onTap: () => unawaited(_handleRewardedInstantTemper()),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
               decoration: BoxDecoration(
                 color: p.prismGold.withValues(alpha: 0.24),
                 borderRadius: BorderRadius.circular(10),
@@ -2545,9 +2924,9 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                     size: 13,
                     color: p.ink,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 3),
                   Text(
-                    _locale == AppLocale.tr ? 'Hızlı Örs ★' : 'Instant Wild ★',
+                    _locale == AppLocale.tr ? 'Örs ★' : 'Wild ★',
                     style: TextStyle(
                       color: p.ink,
                       fontSize: 10.5,
@@ -2559,14 +2938,67 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             ),
           ),
         ],
-        const SizedBox(width: 6),
+        const SizedBox(width: 5),
+        InkWell(
+          key: const ValueKey<String>('hint_button'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: canHint ? () => unawaited(_handleTacticalHint()) : null,
+          child: Opacity(
+            opacity: canHint ? 1.0 : 0.45,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: _activeHint != null
+                    ? p.prismGold.withValues(alpha: 0.28)
+                    : p.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: _activeHint != null
+                      ? p.prismGold
+                      : p.prismGold.withValues(alpha: 0.65),
+                  width: 1.3,
+                ),
+              ),
+              child: Text(
+                hintLabel,
+                style: TextStyle(
+                  color: p.ink,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 5),
+        InkWell(
+          key: const ValueKey<String>('how_to_play_button'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: _openHowToPlay,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 420),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.ink.withValues(alpha: 0.14)),
+            ),
+            child: Icon(
+              Icons.help_outline_rounded,
+              size: 15,
+              color: p.ink,
+            ),
+          ),
+        ),
+        const SizedBox(width: 5),
         InkWell(
           key: const ValueKey<String>('restart_button'),
           borderRadius: BorderRadius.circular(10),
           onTap: () => _startMode(_engine.mode),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 420),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
             decoration: BoxDecoration(
               color: p.surface,
               borderRadius: BorderRadius.circular(10),

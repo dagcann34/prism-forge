@@ -12,6 +12,7 @@ import 'dart:io';
 import '../lib/audio/prism_synth.dart';
 import '../lib/engine/achievements.dart';
 import '../lib/engine/ad_policy.dart';
+import '../lib/engine/daily_rewards.dart';
 import '../lib/engine/models.dart';
 import '../lib/engine/prism_engine.dart';
 import '../lib/engine/quest_stages.dart';
@@ -486,6 +487,106 @@ void main() {
   }
   stdout.writeln(
     '  [OK] All ${PrismSoundCue.values.length} lively multi-voice PCM audio cues verified.',
+  );
+
+  // 10. Verify 7-Day Crystal Streak Chest, 3 Rotating Daily Missions & AI Best-Move Tactical Hint Engine!
+  {
+    _expect(
+      DailyRewardCatalog.days.length == 7,
+      '7-day Crystal Login Streak catalog defined',
+    );
+    _expect(
+      DailyRewardCatalog.computeNextClaimDay(
+            currentStreak: 0,
+            lastClaimDateKey: '',
+            todayKey: '2026-12-01',
+          ) ==
+          1,
+      'First-ever login unlocks Day 1',
+    );
+    _expect(
+      DailyRewardCatalog.computeNextClaimDay(
+            currentStreak: 1,
+            lastClaimDateKey: '2026-12-01',
+            todayKey: '2026-12-01',
+          ) ==
+          null,
+      'Same-day double claim is blocked',
+    );
+    _expect(
+      DailyRewardCatalog.computeNextClaimDay(
+            currentStreak: 1,
+            lastClaimDateKey: '2026-12-01',
+            todayKey: '2026-12-02',
+          ) ==
+          2,
+      'Consecutive day advances streak 1 -> 2',
+    );
+    _expect(
+      DailyRewardCatalog.computeNextClaimDay(
+            currentStreak: 7,
+            lastClaimDateKey: '2026-12-07',
+            todayKey: '2026-12-08',
+          ) ==
+          1,
+      'Day 7 cycles cleanly back to Day 1',
+    );
+    _expect(
+      DailyRewardCatalog.computeNextClaimDay(
+            currentStreak: 4,
+            lastClaimDateKey: '2026-12-01',
+            todayKey: '2026-12-05',
+          ) ==
+          1,
+      'Missed calendar day resets streak to Day 1',
+    );
+    final day7 = DailyRewardCatalog.forDay(7).reward;
+    final day7x2 = day7.doubled();
+    _expect(
+      day7x2.shards == day7.shards * 2 &&
+          day7x2.hints == day7.hints * 2 &&
+          day7x2.novas == day7.novas * 2,
+      'Rewarded 2x Daily Claim doubles Shards, Hints & Novas',
+    );
+
+    final mA = DailyMissionCatalog.forDate('2026-12-03');
+    final mB = DailyMissionCatalog.forDate('2026-12-03');
+    _expect(
+      mA.length == 3 &&
+          mA.map((m) => m.id).toSet().length == 3 &&
+          mA[0].id == mB[0].id &&
+          mA[1].id == mB[1].id &&
+          mA[2].id == mB[2].id,
+      '3 distinct deterministic Daily Missions generated per date',
+    );
+
+    // AI Best-Move Hint Engine picks the Resonance + line-clearing slot over non-Resonance line-clear!
+    final hintEngine = PrismEngine(seed: 55);
+    hintEngine.startGame(newMode: GameMode.endless, customSeed: 55);
+    for (var x = 0; x < 7; x++) {
+      hintEngine.setCellForTest(
+        x,
+        0,
+        BoardCell(colorIndex: x < 3 ? 0 : (x % 5) + 1),
+      );
+    }
+    hintEngine.setTrayForTest(const <PrismPiece?>[
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 3),
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 0),
+      null,
+    ]);
+    final hint = hintEngine.findBestMoveHint();
+    _expect(
+      hint != null &&
+          hint.slotIndex == 1 &&
+          hint.anchor == const GridPoint(7, 0) &&
+          hint.preview.hasLineClear &&
+          hint.preview.triggersResonance,
+      'AI Best-Move Hint finds the exact Resonance line-clearing anchor (7,0) on slot 1',
+    );
+  }
+  stdout.writeln(
+    '  [OK] 7-Day Crystal Streak, Daily Missions & AI Best-Move Hint Engine verified.',
   );
 
   stdout.writeln('=== Summary: $_passed passed, $_failed failed ===');

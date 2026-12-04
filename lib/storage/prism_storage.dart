@@ -20,6 +20,14 @@ class PrismSaveData {
     this.solvedDailyDates = const <String>{},
     this.unlockedAchievementIds = const <String>{},
     this.stats = const PlayerStats(),
+    this.prismShards = 50,
+    this.bonusHints = 2,
+    this.bonusNovas = 1,
+    this.loginStreak = 0,
+    this.lastClaimDateKey = '',
+    this.missionDateKey = '',
+    this.missionProgress = const <String, int>{},
+    this.claimedMissionIds = const <String>{},
     this.adsRemoved = false,
     this.themeId = PrismThemeId.ceramic,
     this.autoStageTheme = true,
@@ -36,6 +44,14 @@ class PrismSaveData {
   final Set<String> solvedDailyDates;
   final Set<String> unlockedAchievementIds;
   final PlayerStats stats;
+  final int prismShards;
+  final int bonusHints;
+  final int bonusNovas;
+  final int loginStreak;
+  final String lastClaimDateKey;
+  final String missionDateKey;
+  final Map<String, int> missionProgress;
+  final Set<String> claimedMissionIds;
   final bool adsRemoved;
   final PrismThemeId themeId;
   final bool autoStageTheme;
@@ -52,6 +68,14 @@ class PrismSaveData {
     Set<String>? solvedDailyDates,
     Set<String>? unlockedAchievementIds,
     PlayerStats? stats,
+    int? prismShards,
+    int? bonusHints,
+    int? bonusNovas,
+    int? loginStreak,
+    String? lastClaimDateKey,
+    String? missionDateKey,
+    Map<String, int>? missionProgress,
+    Set<String>? claimedMissionIds,
     bool? adsRemoved,
     PrismThemeId? themeId,
     bool? autoStageTheme,
@@ -69,6 +93,14 @@ class PrismSaveData {
       unlockedAchievementIds:
           unlockedAchievementIds ?? this.unlockedAchievementIds,
       stats: stats ?? this.stats,
+      prismShards: prismShards ?? this.prismShards,
+      bonusHints: bonusHints ?? this.bonusHints,
+      bonusNovas: bonusNovas ?? this.bonusNovas,
+      loginStreak: loginStreak ?? this.loginStreak,
+      lastClaimDateKey: lastClaimDateKey ?? this.lastClaimDateKey,
+      missionDateKey: missionDateKey ?? this.missionDateKey,
+      missionProgress: missionProgress ?? this.missionProgress,
+      claimedMissionIds: claimedMissionIds ?? this.claimedMissionIds,
       adsRemoved: adsRemoved ?? this.adsRemoved,
       themeId: themeId ?? this.themeId,
       autoStageTheme: autoStageTheme ?? this.autoStageTheme,
@@ -89,6 +121,14 @@ class PrismSaveData {
     'solvedDailyDates': solvedDailyDates.toList()..sort(),
     'unlockedAchievementIds': unlockedAchievementIds.toList()..sort(),
     'stats': stats.toJson(),
+    'prismShards': prismShards,
+    'bonusHints': bonusHints,
+    'bonusNovas': bonusNovas,
+    'loginStreak': loginStreak,
+    'lastClaimDateKey': lastClaimDateKey,
+    'missionDateKey': missionDateKey,
+    'missionProgress': missionProgress,
+    'claimedMissionIds': claimedMissionIds.toList()..sort(),
     'adsRemoved': adsRemoved,
     'themeId': themeId.name,
     'autoStageTheme': autoStageTheme,
@@ -127,6 +167,24 @@ class PrismSaveData {
       }
     }
 
+    final mProgress = <String, int>{};
+    final rawMProg = json['missionProgress'];
+    if (rawMProg is Map<Object?, Object?>) {
+      for (final entry in rawMProg.entries) {
+        if (entry.key is String && entry.value is int) {
+          mProgress[entry.key! as String] = entry.value! as int;
+        }
+      }
+    }
+
+    final claimedMissions = <String>{};
+    final rawClaimed = json['claimedMissionIds'];
+    if (rawClaimed is List<Object?>) {
+      for (final item in rawClaimed) {
+        if (item is String) claimedMissions.add(item);
+      }
+    }
+
     final rawStats = json['stats'];
     final stats = rawStats is Map<Object?, Object?>
         ? PlayerStats.fromJson(rawStats)
@@ -154,6 +212,18 @@ class PrismSaveData {
       solvedDailyDates: daily,
       unlockedAchievementIds: trophies,
       stats: stats,
+      prismShards: json['prismShards'] is int ? json['prismShards']! as int : 50,
+      bonusHints: json['bonusHints'] is int ? json['bonusHints']! as int : 2,
+      bonusNovas: json['bonusNovas'] is int ? json['bonusNovas']! as int : 1,
+      loginStreak: json['loginStreak'] is int ? json['loginStreak']! as int : 0,
+      lastClaimDateKey: json['lastClaimDateKey'] is String
+          ? json['lastClaimDateKey']! as String
+          : '',
+      missionDateKey: json['missionDateKey'] is String
+          ? json['missionDateKey']! as String
+          : '',
+      missionProgress: mProgress,
+      claimedMissionIds: claimedMissions,
       adsRemoved: json['adsRemoved'] == true,
       themeId: theme,
       autoStageTheme: json['autoStageTheme'] != false,

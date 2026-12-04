@@ -1134,6 +1134,69 @@ class PrismEngine {
     return 1;
   }
 
+  /// Computes the highest-value valid move across the 3 tray slots and the
+  /// Prism Anvil, weighting line clears, Resonance, Optical Lasers, 2x2
+  /// Synthesis, Locked Keystones, Frosted Crystals, and board compactness.
+  PrismHint? findBestMoveHint() {
+    if (isGameOver || isVictory) return null;
+    PrismHint? best;
+
+    final candidates = <(int, PrismPiece)>[
+      for (var i = 0; i < 3; i++)
+        if (_tray[i] != null) (i, _tray[i]!),
+      if (_forgedPiece != null) (-1, _forgedPiece!),
+    ];
+
+    for (final (slotIdx, piece) in candidates) {
+      for (var y = 0; y < gridSize; y++) {
+        for (var x = 0; x < gridSize; x++) {
+          final preview = previewPlacement(piece, x, y);
+          if (preview == null) continue;
+
+          final lines = preview.rowsToClear.length + preview.colsToClear.length;
+          var val =
+              lines * lines * 240 +
+              (preview.triggersResonance ? 260 : 0) +
+              preview.refractionBeams.length * 300 +
+              preview.triggeredPrisms.length * 180 +
+              preview.synthesizedCores.length * 190 +
+              preview.locksToBreak.length * 220 +
+              preview.frostToCrack.length * 120 +
+              piece.cells.length * 8;
+
+          // Reward compact placements hugging existing tiles or edges.
+          for (final c in piece.cells) {
+            final cx = x + c.x;
+            final cy = y + c.y;
+            for (final d in _cardinalDirs) {
+              final nx = cx + d.x;
+              final ny = cy + d.y;
+              if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) {
+                val += 3;
+              } else if (_grid[ny][nx] != null) {
+                val += 6;
+                if (_grid[ny][nx]!.colorIndex == piece.colorIndex) {
+                  val += 4;
+                }
+              }
+            }
+          }
+
+          if (best == null || val > best.heuristicScore) {
+            best = PrismHint(
+              slotIndex: slotIdx,
+              piece: piece,
+              anchor: GridPoint(x, y),
+              preview: preview,
+              heuristicScore: val,
+            );
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   bool _isBoardEmpty() {
     for (var y = 0; y < gridSize; y++) {
       for (var x = 0; x < gridSize; x++) {

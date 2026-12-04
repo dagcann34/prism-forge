@@ -790,6 +790,7 @@ class PrismBoardPainter extends CustomPainter {
     this.reducedMotion = false,
     this.hoverPiece,
     this.preview,
+    this.activeHint,
     this.novaMode = false,
     this.novaHover,
     this.isFever = false,
@@ -804,6 +805,7 @@ class PrismBoardPainter extends CustomPainter {
   final bool reducedMotion;
   final PrismPiece? hoverPiece;
   final PlacementPreview? preview;
+  final PrismHint? activeHint;
   final bool novaMode;
   final GridPoint? novaHover;
   final bool isFever;
@@ -971,6 +973,79 @@ class PrismBoardPainter extends CustomPainter {
                   : palette.prismGold
               ..style = PaintingStyle.stroke
               ..strokeWidth = 2.2,
+          );
+        }
+      }
+    }
+
+    // 4b. Pulsing Golden Holographic Ghost for AI Best-Move Tactical Hint!
+    final hint = activeHint;
+    if (hint != null && activePreview == null && !novaMode) {
+      final pulse = reducedMotion
+          ? 0.72
+          : 0.45 + 0.45 * math.sin(phase * math.pi * 4).abs();
+      if (hint.preview.hasLineClear) {
+        final linePaint = Paint()
+          ..color = palette.prismGold.withValues(alpha: 0.16 * pulse);
+        for (final r in hint.preview.rowsToClear) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                boardPadding,
+                boardPadding + r * cellSize + 1,
+                size.width - boardPadding * 2,
+                cellSize - 2,
+              ),
+              const Radius.circular(8),
+            ),
+            linePaint,
+          );
+        }
+        for (final c in hint.preview.colsToClear) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                boardPadding + c * cellSize + 1,
+                boardPadding,
+                cellSize - 2,
+                size.height - boardPadding * 2,
+              ),
+              const Radius.circular(8),
+            ),
+            linePaint,
+          );
+        }
+      }
+      final anchor = hint.anchor;
+      for (var i = 0; i < hint.piece.cells.length; i++) {
+        final c = hint.piece.cells[i];
+        final cellRect = Rect.fromLTWH(
+          boardPadding + (anchor.x + c.x) * cellSize + 2.5,
+          boardPadding + (anchor.y + c.y) * cellSize + 2.5,
+          cellSize - 5,
+          cellSize - 5,
+        );
+        final rrect = RRect.fromRectAndRadius(
+          cellRect,
+          Radius.circular(math.max(5.0, cellSize * 0.22)),
+        );
+        canvas.drawRRect(
+          rrect,
+          Paint()..color = palette.prismGold.withValues(alpha: 0.28 * pulse),
+        );
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = palette.prismGold.withValues(alpha: 0.92 * pulse)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4,
+        );
+        if (i == 0) {
+          _draw4PointStar(
+            canvas,
+            cellRect.center,
+            cellSize * 0.26 * (0.85 + 0.25 * pulse),
+            Colors.white.withValues(alpha: 0.9 * pulse),
           );
         }
       }

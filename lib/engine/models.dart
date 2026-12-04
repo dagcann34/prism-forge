@@ -319,3 +319,21 @@ class QuestStageSpec {
 
   int get totalTargets => targetCores + targetFrost + targetLocks;
 }
+
+/// Optimal tactical placement computed by `PrismEngine.findBestMoveHint()`.
+class PrismHint {
+  const PrismHint({
+    required this.slotIndex,
+    required this.piece,
+    required this.anchor,
+    required this.preview,
+    required this.heuristicScore,
+  });
+
+  /// `0..2` for tray slot, `-1` for Prism Anvil slot.
+  final int slotIndex;
+  final PrismPiece piece;
+  final GridPoint anchor;
+  final PlacementPreview preview;
+  final int heuristicScore;
+}
