@@ -78,7 +78,7 @@ android {
 }
 
 dependencies {
-    implementation("com.google.android.gms:play-services-games-v2:20.1.2")
+    implementation("com.google.android.gms:play-services-games-v2:21.0.0")
 }
 
 kotlin {

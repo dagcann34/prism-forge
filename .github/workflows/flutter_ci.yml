@@ -94,13 +94,13 @@ jobs:
           if [ -n "$ADMOB_ANDROID_REWARDED_ID" ]; then FLAGS+=("--dart-define=ADMOB_ANDROID_REWARDED_ID=$ADMOB_ANDROID_REWARDED_ID"); fi
           if ! OUT=$(flutter build apk --release ${FLAGS[@]+"${FLAGS[@]}"} 2>&1); then
             echo "$OUT"
-            printf '%s\n' "$OUT" | tr '\r' '\n' | grep -v 'Unzipping' | grep -iE '^e: |error:|unresolved|exception|failed|what went wrong|fatal|incompatible|conflict' | head -n 12 | while IFS= read -r line; do echo "::error::$line"; done
+            printf '%s\n' "$OUT" | tr '\r' '\n' | awk '/^e: / || /Missing class/ || /What went wrong/{p=12} p>0{print; p--}' | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
           echo "$OUT"
           if ! OUT=$(flutter build appbundle --release ${FLAGS[@]+"${FLAGS[@]}"} 2>&1); then
             echo "$OUT"
-            printf '%s\n' "$OUT" | tr '\r' '\n' | grep -v 'Unzipping' | grep -iE '^e: |error:|unresolved|exception|failed|what went wrong|fatal|incompatible|conflict' | head -n 12 | while IFS= read -r line; do echo "::error::$line"; done
+            printf '%s\n' "$OUT" | tr '\r' '\n' | awk '/^e: / || /Missing class/ || /What went wrong/{p=12} p>0{print; p--}' | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
           echo "$OUT"
