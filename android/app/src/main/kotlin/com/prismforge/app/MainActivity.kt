@@ -147,10 +147,10 @@ class MainActivity : FlutterActivity() {
 
         try {
             val signInClient = PlayGames.getGamesSignInClient(this)
-            val authTask = if (interactive) signInClient.signIn() else signInClient.isAuthenticated
+            val authTask = if (interactive) signInClient.signIn() else signInClient.isAuthenticated()
             authTask.addOnCompleteListener { task ->
                 val isAuth = try {
-                    task.isSuccessful && task.result?.isAuthenticated == true
+                    task.isSuccessful && task.result?.isAuthenticated() == true
                 } catch (_: Throwable) {
                     false
                 }
@@ -159,7 +159,7 @@ class MainActivity : FlutterActivity() {
                     return@addOnCompleteListener
                 }
                 try {
-                    PlayGames.getPlayersClient(this).currentPlayer
+                    PlayGames.getPlayersClient(this).getCurrentPlayer()
                         .addOnSuccessListener { player ->
                             replyOnce(
                                 mapOf(
