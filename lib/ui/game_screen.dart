@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 
 import '../audio/prism_audio.dart';
 import '../audio/prism_synth.dart';
+import '../engine/block_skins.dart';
 import '../engine/daily_rewards.dart';
 import '../engine/models.dart';
 import '../engine/prism_engine.dart';
@@ -167,12 +168,25 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     unawaited(_loadSave());
   }
 
+  PrismSaveData _withAutoSavedRun(PrismSaveData base) {
+    if (_engine.hasResumableProgress) {
+      return base.copyWith(savedRunJson: _engine.exportSnapshot().toJson());
+    }
+    return base.copyWith(clearSavedRun: true);
+  }
+
   Future<void> _loadSave() async {
     final loaded = _syncDailyMissionsDate(await widget.storage.load());
     if (!mounted) return;
-    final startStage = loaded.currentQuestStage;
+    final restoredSnap = loaded.savedRunJson != null
+        ? PrismRunSnapshot.fromJson(loaded.savedRunJson!)
+        : null;
+    final startStage = restoredSnap != null
+        ? restoredSnap.questStageNumber
+        : loaded.currentQuestStage;
+    final effectiveMode = restoredSnap?.mode ?? widget.initialMode;
     final initialTheme =
-        (widget.initialMode == GameMode.quest && loaded.autoStageTheme)
+        (effectiveMode == GameMode.quest && loaded.autoStageTheme)
         ? QuestStageCatalog.byNumber(startStage).themeId
         : loaded.themeId;
 
@@ -181,17 +195,30 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       widget.audio.soundEnabled = loaded.soundEnabled;
       widget.audio.hapticsEnabled = loaded.hapticsEnabled;
       widget.adService.policy.adsRemoved = loaded.adsRemoved;
-      _engine.startGame(
-        newMode: widget.initialMode,
-        stageNumber: startStage,
-      );
+      if (restoredSnap != null) {
+        _engine.restoreSnapshot(restoredSnap);
+      } else {
+        _engine.startGame(
+          newMode: widget.initialMode,
+          stageNumber: startStage,
+        );
+      }
       _displayedScore = _engine.score;
-      _endlessRealmTier = 0;
+      _endlessRealmTier = _engine.mode == GameMode.endless
+          ? _engine.score ~/ _endlessEvolutionStep
+          : 0;
       if (!loaded.reducedMotion) {
         _ticker.repeat();
       }
     });
-    if (widget.initialMode == GameMode.quest && !loaded.reducedMotion) {
+    if (restoredSnap != null) {
+      _showBanner(
+        _locale == AppLocale.tr
+            ? '▶ KALDIĞIN YERDEN DEVAM!'
+            : '▶ RESUMED SAVED GAME!',
+        _palette.prismGold,
+      );
+    } else if (widget.initialMode == GameMode.quest && !loaded.reducedMotion) {
       _triggerStageIntroForCurrentQuest();
     }
     _syncBlitzTimer();
@@ -480,6 +507,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         ..add(_engine.dailyDateKey);
       updated = updated.copyWith(solvedDailyDates: nextDates);
     }
+    updated = _withAutoSavedRun(updated);
     _save = updated;
     unawaited(widget.storage.save(updated));
   }
@@ -507,9 +535,10 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       _displayedScore = _engine.score;
       _endlessRealmTier = 0;
 
-      if (stage != null) {
-        _save = _save.copyWith(currentQuestStage: stage);
-      }
+      _save = _save.copyWith(
+        currentQuestStage: stage ?? _save.currentQuestStage,
+        clearSavedRun: true,
+      );
 
       // Auto-evolve vibrant background on EVERY stage (Quest) or per date (Daily)!
       if (_save.autoStageTheme) {
@@ -708,6 +737,32 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       _showBanner(
         PrismStrings.temperedBanner.resolve(_locale),
         _palette.prismGold,
+      );
+    }
+
+    if (outcome.bossTriggered != BossAbility.none) {
+      if (!_save.reducedMotion) {
+        _boardShake = math.max(_boardShake, 4.5);
+        for (final pt in outcome.bossAffectedCells) {
+          _waves.add(
+            ShockWave.ring(
+              pt.x + 0.5,
+              pt.y + 0.5,
+              outcome.bossTriggered == BossAbility.frostWeaver
+                  ? const Color(0xFF7DD3FC)
+                  : const Color(0xFFFF3B5C),
+            ),
+          );
+        }
+      }
+      widget.audio.playCue(
+        outcome.bossTriggered == BossAbility.frostWeaver
+            ? PrismSoundCue.frostCrack
+            : PrismSoundCue.lockBreak,
+      );
+      _showBanner(
+        outcome.bossTriggered.strikeBanner.resolve(_locale),
+        const Color(0xFFFF6B81),
       );
     }
 
@@ -996,6 +1051,160 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     );
   }
 
+  void _buyUndoWithShards() {
+    if (_save.prismShards < DailyChestSheet.undoShardCost) return;
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: _save.prismShards - DailyChestSheet.undoShardCost,
+        bonusUndos: _save.bonusUndos + 1,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.prismTempered);
+    _showBanner(
+      _locale == AppLocale.tr ? '↩ +1 Geri Al!' : '↩ +1 Undo!',
+      _palette.prismGold,
+    );
+  }
+
+  void _buyShuffleWithShards() {
+    if (_save.prismShards < DailyChestSheet.shuffleShardCost) return;
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: _save.prismShards - DailyChestSheet.shuffleShardCost,
+        bonusShuffles: _save.bonusShuffles + 1,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.prismTempered);
+    _showBanner(
+      _locale == AppLocale.tr ? '🔀 +1 Karıştır!' : '🔀 +1 Shuffle!',
+      _palette.prismGold,
+    );
+  }
+
+  void _selectOrUnlockSkin(BlockSkinSpec spec) {
+    final alreadyOwned = _save.unlockedSkinIds.contains(spec.id);
+    if (!alreadyOwned && _save.prismShards < spec.priceShards) return;
+    final nextUnlocked = Set<BlockSkinId>.from(_save.unlockedSkinIds)
+      ..add(spec.id);
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: alreadyOwned
+            ? _save.prismShards
+            : _save.prismShards - spec.priceShards,
+        unlockedSkinIds: nextUnlocked,
+        selectedSkinId: spec.id,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(
+      alreadyOwned ? PrismSoundCue.pickup : PrismSoundCue.achievementUnlock,
+    );
+    _showBanner(
+      '🎨 ${spec.name.resolve(_locale)}',
+      _palette.prismGold,
+    );
+  }
+
+  Future<void> _handleUndo() async {
+    if (!_engine.canUndo) return;
+    if (_save.bonusUndos > 0) {
+      if (_engine.undoLastMove()) {
+        setState(() {
+          _save = _withAutoSavedRun(
+            _save.copyWith(bonusUndos: _save.bonusUndos - 1),
+          );
+          _displayedScore = _engine.score;
+          _selectedSlot = null;
+          _activePreview = null;
+          _activeHint = null;
+          _novaMode = false;
+        });
+        unawaited(widget.storage.save(_save));
+        widget.audio.playCue(PrismSoundCue.rotate);
+        _showBanner(
+          _locale == AppLocale.tr ? '↩ HAMLE GERİ ALINDI!' : '↩ MOVE UNDONE!',
+          _palette.prismGold,
+        );
+      }
+      return;
+    }
+
+    final earned = await _runWithMutedAudio(
+      () => widget.adService.showRewarded(RewardedPlacement.tacticalUndo),
+    );
+    if (!mounted) return;
+    if (!earned) {
+      _showAdLoadingNotice();
+      return;
+    }
+    if (_engine.undoLastMove()) {
+      setState(() {
+        _save = _withAutoSavedRun(_save);
+        _displayedScore = _engine.score;
+        _selectedSlot = null;
+        _activePreview = null;
+        _activeHint = null;
+        _novaMode = false;
+      });
+      unawaited(widget.storage.save(_save));
+      widget.audio.playCue(PrismSoundCue.rotate);
+      _showBanner(
+        _locale == AppLocale.tr ? '↩ HAMLE GERİ ALINDI!' : '↩ MOVE UNDONE!',
+        _palette.prismGold,
+      );
+    }
+  }
+
+  Future<void> _handleShuffle() async {
+    if (_engine.isGameOver || _engine.isVictory) return;
+    if (_save.bonusShuffles > 0) {
+      if (_engine.shuffleTray()) {
+        setState(() {
+          _save = _withAutoSavedRun(
+            _save.copyWith(bonusShuffles: _save.bonusShuffles - 1),
+          );
+          _selectedSlot = null;
+          _activePreview = null;
+          _activeHint = null;
+          _novaMode = false;
+        });
+        unawaited(widget.storage.save(_save));
+        widget.audio.playCue(PrismSoundCue.hold);
+        _showBanner(
+          _locale == AppLocale.tr ? '🔀 TEPSİ YENİLENDİ!' : '🔀 TRAY SHUFFLED!',
+          _palette.prismGold,
+        );
+      }
+      return;
+    }
+
+    final earned = await _runWithMutedAudio(
+      () => widget.adService.showRewarded(RewardedPlacement.trayShuffle),
+    );
+    if (!mounted) return;
+    if (!earned) {
+      _showAdLoadingNotice();
+      return;
+    }
+    if (_engine.shuffleTray()) {
+      setState(() {
+        _save = _withAutoSavedRun(_save);
+        _selectedSlot = null;
+        _activePreview = null;
+        _activeHint = null;
+        _novaMode = false;
+      });
+      unawaited(widget.storage.save(_save));
+      widget.audio.playCue(PrismSoundCue.hold);
+      _showBanner(
+        _locale == AppLocale.tr ? '🔀 TEPSİ YENİLENDİ!' : '🔀 TRAY SHUFFLED!',
+        _palette.prismGold,
+      );
+    }
+  }
+
   void _openDailyChest() {
     final claimDay = _claimableDailyDay;
     unawaited(
@@ -1020,6 +1229,9 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           },
           onBuyHint: _buyHintWithShards,
           onBuyNova: _buyNovaWithShards,
+          onBuyUndo: _buyUndoWithShards,
+          onBuyShuffle: _buyShuffleWithShards,
+          onSelectOrUnlockSkin: _selectOrUnlockSkin,
         ),
       ),
     );
@@ -1152,7 +1364,9 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           _selectedSlot = null;
           _activePreview = null;
           _activeHint = null;
+          _save = _withAutoSavedRun(_save);
         });
+        unawaited(widget.storage.save(_save));
         return;
       }
     }
@@ -1172,7 +1386,9 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           _selectedSlot = null;
           _activePreview = null;
           _activeHint = null;
+          _save = _withAutoSavedRun(_save);
         });
+        unawaited(widget.storage.save(_save));
       }
     }
   }
@@ -1192,7 +1408,9 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         _selectedSlot = slot;
         _activePreview = null;
         _activeHint = null;
+        _save = _withAutoSavedRun(_save);
       });
+      unawaited(widget.storage.save(_save));
     }
   }
 
@@ -1856,8 +2074,37 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               ),
             ),
           ),
+          if (_engine.isBossStage &&
+              _engine.bossAbility != BossAbility.none &&
+              _engine.mode == GameMode.quest) ...<Widget>[
+            const SizedBox(width: 4),
+            Container(
+              key: const ValueKey<String>('boss_ability_badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: _engine.bossTurnsUntilStrike <= 1
+                    ? const Color(0xFFFF3B5C)
+                    : const Color(0x33FF3B5C),
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(
+                  color: const Color(0xFFFF3B5C),
+                  width: _engine.bossTurnsUntilStrike <= 1 ? 1.4 : 1.0,
+                ),
+              ),
+              child: Text(
+                '${_engine.bossAbility.emoji}${_engine.bossTurnsUntilStrike}',
+                style: TextStyle(
+                  color: _engine.bossTurnsUntilStrike <= 1
+                      ? Colors.white
+                      : p.ink,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
           if (showMovesBadge) ...<Widget>[
-            const SizedBox(width: 5),
+            const SizedBox(width: 4),
             Container(
               key: const ValueKey<String>('moves_left_badge'),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -2224,6 +2471,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                                 phase: _save.reducedMotion ? 0.25 : _ticker.value,
                                 particles: _particles,
                                 waves: _waves,
+                                skinId: _save.selectedSkinId,
                                 cellPopProgress: _cellPopProgress,
                                 reducedMotion: _save.reducedMotion,
                                 hoverPiece: hoverPiece,
@@ -2672,6 +2920,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                     painter: PieceMiniPainter(
                       piece: piece,
                       palette: p,
+                      skinId: _save.selectedSkinId,
                       phase: _save.reducedMotion ? 0.25 : _ticker.value,
                     ),
                   ),
@@ -2831,6 +3080,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                           painter: PieceMiniPainter(
                             piece: piece,
                             palette: p,
+                            skinId: _save.selectedSkinId,
                             phase: _save.reducedMotion ? 0.25 : _ticker.value,
                           ),
                         ),
@@ -2872,6 +3122,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           painter: PieceMiniPainter(
             piece: piece,
             palette: p,
+            skinId: _save.selectedSkinId,
             cellSizeOverride: cellSize,
             phase: _save.reducedMotion ? 0.25 : _ticker.value,
           ),
@@ -2884,7 +3135,12 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     final showInstantTemper =
         _engine.canInstantTemperForge &&
         widget.adService.policy.canUseInstantTemper;
-    final canHint = !_engine.isGameOver && !_engine.isVictory;
+    final canAct = !_engine.isGameOver && !_engine.isVictory;
+    final canUndo = _engine.canUndo;
+    final undoLabel = _save.bonusUndos > 0 ? '↩${_save.bonusUndos}' : '🎬↩';
+    final shuffleLabel = _save.bonusShuffles > 0
+        ? '🔀${_save.bonusShuffles}'
+        : '🎬🔀';
     final hintLabel = _save.bonusHints > 0
         ? '💡${_save.bonusHints}'
         : '🎬💡';
@@ -2898,56 +3154,97 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: p.ink.withValues(alpha: 0.78),
-              fontSize: 10.5,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
           ),
         ),
         if (showInstantTemper) ...<Widget>[
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           InkWell(
             key: const ValueKey<String>('rewarded_temper_button'),
             borderRadius: BorderRadius.circular(10),
             onTap: () => unawaited(_handleRewardedInstantTemper()),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               decoration: BoxDecoration(
                 color: p.prismGold.withValues(alpha: 0.24),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: p.prismGold, width: 1.4),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(
-                    Icons.play_circle_filled_rounded,
-                    size: 13,
-                    color: p.ink,
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    _locale == AppLocale.tr ? 'Örs ★' : 'Wild ★',
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
+              child: Text(
+                _locale == AppLocale.tr ? '🎬Örs' : '🎬Wild',
+                style: TextStyle(
+                  color: p.ink,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
           ),
         ],
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
+        InkWell(
+          key: const ValueKey<String>('undo_button'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: canUndo ? () => unawaited(_handleUndo()) : null,
+          child: Opacity(
+            opacity: canUndo ? 1.0 : 0.42,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 6),
+              decoration: BoxDecoration(
+                color: p.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: p.ink.withValues(alpha: 0.16)),
+              ),
+              child: Text(
+                undoLabel,
+                style: TextStyle(
+                  color: p.ink,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        InkWell(
+          key: const ValueKey<String>('shuffle_button'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: canAct ? () => unawaited(_handleShuffle()) : null,
+          child: Opacity(
+            opacity: canAct ? 1.0 : 0.42,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 6),
+              decoration: BoxDecoration(
+                color: p.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: p.ink.withValues(alpha: 0.16)),
+              ),
+              child: Text(
+                shuffleLabel,
+                style: TextStyle(
+                  color: p.ink,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
         InkWell(
           key: const ValueKey<String>('hint_button'),
           borderRadius: BorderRadius.circular(10),
-          onTap: canHint ? () => unawaited(_handleTacticalHint()) : null,
+          onTap: canAct ? () => unawaited(_handleTacticalHint()) : null,
           child: Opacity(
-            opacity: canHint ? 1.0 : 0.45,
+            opacity: canAct ? 1.0 : 0.45,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 6),
               decoration: BoxDecoration(
                 color: _activeHint != null
                     ? p.prismGold.withValues(alpha: 0.28)
@@ -2971,14 +3268,14 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             ),
           ),
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
         InkWell(
           key: const ValueKey<String>('how_to_play_button'),
           borderRadius: BorderRadius.circular(10),
           onTap: _openHowToPlay,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 420),
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5.5),
             decoration: BoxDecoration(
               color: p.surface,
               borderRadius: BorderRadius.circular(10),
@@ -2986,19 +3283,19 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             ),
             child: Icon(
               Icons.help_outline_rounded,
-              size: 15,
+              size: 14.5,
               color: p.ink,
             ),
           ),
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
         InkWell(
           key: const ValueKey<String>('restart_button'),
           borderRadius: BorderRadius.circular(10),
           onTap: () => _startMode(_engine.mode),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 420),
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               color: p.surface,
               borderRadius: BorderRadius.circular(10),
@@ -3008,7 +3305,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               PrismStrings.restart.resolve(_locale),
               style: TextStyle(
                 color: p.ink,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w800,
               ),
             ),

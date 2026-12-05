@@ -9,10 +9,12 @@ library;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../engine/block_skins.dart';
 import '../../engine/daily_rewards.dart';
 import '../../engine/models.dart';
 import '../../storage/prism_storage.dart';
 import '../../theme/prism_themes.dart';
+import '../board/prism_board_painter.dart';
 
 class DailyChestSheet extends StatelessWidget {
   const DailyChestSheet({
@@ -25,6 +27,9 @@ class DailyChestSheet extends StatelessWidget {
     required this.onClaimDoubled,
     required this.onBuyHint,
     required this.onBuyNova,
+    required this.onBuyUndo,
+    required this.onBuyShuffle,
+    required this.onSelectOrUnlockSkin,
   });
 
   final PrismPalette palette;
@@ -37,9 +42,14 @@ class DailyChestSheet extends StatelessWidget {
   final VoidCallback onClaimDoubled;
   final VoidCallback onBuyHint;
   final VoidCallback onBuyNova;
+  final VoidCallback onBuyUndo;
+  final VoidCallback onBuyShuffle;
+  final ValueChanged<BlockSkinSpec> onSelectOrUnlockSkin;
 
   static const int hintShardCost = 40;
   static const int novaShardCost = 80;
+  static const int undoShardCost = 35;
+  static const int shuffleShardCost = 35;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +59,7 @@ class DailyChestSheet extends StatelessWidget {
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.85,
+        maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
       decoration: BoxDecoration(
         color: palette.surface,
@@ -83,21 +93,21 @@ class DailyChestSheet extends StatelessWidget {
                       children: <Widget>[
                         Text(
                           isTr
-                              ? '🎁 Günlük Kristal Sandığı'
-                              : '🎁 Daily Crystal Chest',
+                              ? '🎁 Sandık, Atölye & Kostüm Mağazası'
+                              : '🎁 Chest, Workshop & Skin Shop',
                           style: TextStyle(
                             color: palette.ink,
-                            fontSize: 16,
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
                         Text(
                           isTr
-                              ? 'Seri: ${save.loginStreak} gün • 💎 ${save.prismShards} • 💡 ${save.bonusHints} • ⚡ ${save.bonusNovas}'
-                              : 'Streak: ${save.loginStreak}d • 💎 ${save.prismShards} • 💡 ${save.bonusHints} • ⚡ ${save.bonusNovas}',
+                              ? 'Seri: ${save.loginStreak}g • 💎 ${save.prismShards} • 💡 ${save.bonusHints} • ↩ ${save.bonusUndos} • 🔀 ${save.bonusShuffles}'
+                              : 'Streak: ${save.loginStreak}d • 💎 ${save.prismShards} • 💡 ${save.bonusHints} • ↩ ${save.bonusUndos} • 🔀 ${save.bonusShuffles}',
                           style: TextStyle(
                             color: palette.mutedInk,
-                            fontSize: 11.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -222,13 +232,45 @@ class DailyChestSheet extends StatelessWidget {
               const SizedBox(height: 14),
               Text(
                 isTr
-                    ? '💎 Kristal Atölyesi (Parçacık Harca)'
-                    : '💎 Shard Workshop (Spend Shards)',
+                    ? '💎 Kristal Atölyesi (Güçlendiriciler)'
+                    : '💎 Shard Workshop (Power-Ups)',
                 style: TextStyle(
                   color: palette.accent,
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
                 ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _shopTile(
+                      key: const ValueKey<String>('shop_buy_undo_button'),
+                      emoji: '↩',
+                      title: isTr ? '+1 Geri Al' : '+1 Undo',
+                      cost: undoShardCost,
+                      canAfford: save.prismShards >= undoShardCost,
+                      onTap: () {
+                        onBuyUndo();
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _shopTile(
+                      key: const ValueKey<String>('shop_buy_shuffle_button'),
+                      emoji: '🔀',
+                      title: isTr ? '+1 Karıştır' : '+1 Shuffle',
+                      cost: shuffleShardCost,
+                      canAfford: save.prismShards >= shuffleShardCost,
+                      onTap: () {
+                        onBuyShuffle();
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               Row(
@@ -261,6 +303,121 @@ class DailyChestSheet extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+
+              const SizedBox(height: 16),
+              Text(
+                isTr
+                    ? '🎨 Blok Kostüm Mağazası (6 Özel Kesim)'
+                    : '🎨 Block Costume Boutique (6 Craft Styles)',
+                style: TextStyle(
+                  color: palette.accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 8),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.85,
+                children: <Widget>[
+                  for (var i = 0; i < BlockSkinCatalog.all.length; i++)
+                    _skinCard(context, BlockSkinCatalog.all[i], i, isTr),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _skinCard(
+    BuildContext context,
+    BlockSkinSpec spec,
+    int colorIndex,
+    bool isTr,
+  ) {
+    final unlocked = save.unlockedSkinIds.contains(spec.id);
+    final equipped = save.selectedSkinId == spec.id;
+    final canAfford = save.prismShards >= spec.priceShards;
+    final actionable = unlocked || canAfford;
+
+    return InkWell(
+      key: ValueKey<String>('skin_card_${spec.id.name}'),
+      borderRadius: BorderRadius.circular(13),
+      onTap: actionable
+          ? () {
+              onSelectOrUnlockSkin(spec);
+              Navigator.of(context).pop();
+            }
+          : null,
+      child: Opacity(
+        opacity: actionable ? 1.0 : 0.48,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+          decoration: BoxDecoration(
+            color: equipped
+                ? palette.prismGold.withValues(alpha: 0.22)
+                : palette.surfaceElevated,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: equipped
+                  ? palette.prismGold
+                  : unlocked
+                  ? palette.accent.withValues(alpha: 0.55)
+                  : palette.ink.withValues(alpha: 0.14),
+              width: equipped ? 2.0 : 1.1,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: CustomPaint(
+                  painter: SingleGemPreviewPainter(
+                    palette: palette,
+                    skinId: spec.id,
+                    colorIndex: colorIndex % 6,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      spec.name.resolve(locale),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      equipped
+                          ? (isTr ? '✓ Aktif' : '✓ Equipped')
+                          : unlocked
+                          ? (isTr ? 'Kullan' : 'Equip')
+                          : '💎 ${spec.priceShards}',
+                      style: TextStyle(
+                        color: equipped ? palette.accent : palette.mutedInk,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

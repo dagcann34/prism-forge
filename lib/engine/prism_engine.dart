@@ -80,12 +80,17 @@ class PrismEngine {
   int movesUsed = 0;
   int currentDifficultyTier = 1;
   bool isBossStage = false;
+  BossAbility bossAbility = BossAbility.none;
+  int bossTurnCounter = 0;
   bool isOutOfMoves = false;
 
   double blitzSecondsLeft = blitzInitialSeconds.toDouble();
   bool isGameOver = false;
   bool isVictory = false;
   bool reviveUsedInRun = false;
+
+  static const int maxUndoDepth = 5;
+  final List<PrismRunSnapshot> _undoStack = <PrismRunSnapshot>[];
 
   List<List<BoardCell?>> get grid => _grid;
   List<PrismPiece?> get tray => List<PrismPiece?>.unmodifiable(_tray);
@@ -95,8 +100,20 @@ class PrismEngine {
   bool get isForgeTempered => _forgedPiece != null && _forgedPiece!.isWildcard;
   bool get isFeverActive => streak >= 3 && streakTurnsLeft > 0;
   bool get canRevive => isGameOver && !isVictory && !reviveUsedInRun;
+  bool get canUndo => _undoStack.isNotEmpty && !isVictory;
   bool get hasMoveLimit => moveLimit > 0;
   int get movesLeft => hasMoveLimit ? math.max(0, moveLimit - movesUsed) : 999;
+  int get bossTurnsUntilStrike {
+    final cd = bossAbility.cooldownMoves;
+    if (!isBossStage || cd <= 0) return 0;
+    return math.max(1, cd - bossTurnCounter);
+  }
+
+  /// True when the current run has active mid-game progress worth auto-saving.
+  bool get hasResumableProgress =>
+      !isGameOver &&
+      !isVictory &&
+      (score > 0 || movesUsed > 0 || _forgedPiece != null);
 
   int get totalTargets => targetCores + targetFrost + targetLocks;
   int get totalCollected => collectedCores + collectedFrost + collectedLocks;
@@ -117,6 +134,124 @@ class PrismEngine {
     final m = dt.month.toString().padLeft(2, '0');
     final d = dt.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
+  }
+
+  /// Exports a deep immutable snapshot of the active run for Undo & Resume.
+  PrismRunSnapshot exportSnapshot() {
+    return PrismRunSnapshot(
+      mode: mode,
+      questStageNumber: questStageNumber,
+      dailyDateKey: dailyDateKey,
+      score: score,
+      streak: streak,
+      streakTurnsLeft: streakTurnsLeft,
+      energy: energy,
+      targetCores: targetCores,
+      collectedCores: collectedCores,
+      targetFrost: targetFrost,
+      collectedFrost: collectedFrost,
+      targetLocks: targetLocks,
+      collectedLocks: collectedLocks,
+      moveLimit: moveLimit,
+      movesUsed: movesUsed,
+      currentDifficultyTier: currentDifficultyTier,
+      isBossStage: isBossStage,
+      bossAbility: bossAbility,
+      bossTurnCounter: bossTurnCounter,
+      blitzSecondsLeft: blitzSecondsLeft,
+      reviveUsedInRun: reviveUsedInRun,
+      forgeCharge: _forgeCharge,
+      forgeUsedThisTurn: _forgeUsedThisTurn,
+      grid: List<List<BoardCell?>>.generate(
+        gridSize,
+        (y) => List<BoardCell?>.from(_grid[y]),
+      ),
+      tray: List<PrismPiece?>.from(_tray),
+      forgedPiece: _forgedPiece,
+    );
+  }
+
+  /// Restores an exported [PrismRunSnapshot] cleanly (for Resume or Undo).
+  void restoreSnapshot(PrismRunSnapshot snap, {bool clearUndoHistory = true}) {
+    mode = snap.mode;
+    questStageNumber = snap.questStageNumber;
+    dailyDateKey = snap.dailyDateKey;
+    score = snap.score;
+    streak = snap.streak;
+    streakTurnsLeft = snap.streakTurnsLeft;
+    energy = snap.energy;
+    targetCores = snap.targetCores;
+    collectedCores = snap.collectedCores;
+    targetFrost = snap.targetFrost;
+    collectedFrost = snap.collectedFrost;
+    targetLocks = snap.targetLocks;
+    collectedLocks = snap.collectedLocks;
+    moveLimit = snap.moveLimit;
+    movesUsed = snap.movesUsed;
+    currentDifficultyTier = snap.currentDifficultyTier;
+    isBossStage = snap.isBossStage;
+    bossAbility = snap.bossAbility;
+    bossTurnCounter = snap.bossTurnCounter;
+    blitzSecondsLeft = snap.blitzSecondsLeft;
+    reviveUsedInRun = snap.reviveUsedInRun;
+    _forgeCharge = snap.forgeCharge;
+    _forgeUsedThisTurn = snap.forgeUsedThisTurn;
+    _forgedPiece = snap.forgedPiece;
+    isOutOfMoves = false;
+    isGameOver = false;
+    isVictory = false;
+    _grid = List<List<BoardCell?>>.generate(
+      gridSize,
+      (y) => List<BoardCell?>.from(snap.grid[y]),
+    );
+    for (var i = 0; i < 3; i++) {
+      _tray[i] = i < snap.tray.length ? snap.tray[i] : null;
+    }
+    if (clearUndoHistory) {
+      _undoStack.clear();
+    }
+  }
+
+  void _pushUndoSnapshot() {
+    _undoStack.add(exportSnapshot());
+    if (_undoStack.length > maxUndoDepth) {
+      _undoStack.removeAt(0);
+    }
+  }
+
+  /// Undoes the previous board placement, Anvil swap, or Quantum Nova.
+  bool undoLastMove() {
+    if (!canUndo) return false;
+    final previous = _undoStack.removeLast();
+    restoreSnapshot(previous, clearUndoHistory: false);
+    return true;
+  }
+
+  /// Shuffles all currently occupied tray slots via Fair-Tray Director,
+  /// guaranteeing at least one playable piece on the fresh tray.
+  bool shuffleTray() {
+    if (isGameOver || isVictory) return false;
+    final activeIndices = <int>[
+      for (var i = 0; i < 3; i++)
+        if (_tray[i] != null) i,
+    ];
+    if (activeIndices.isEmpty) return false;
+
+    final generated = <PrismPiece>[
+      _generatePiece(forceFit: true),
+      for (var i = 1; i < activeIndices.length; i++)
+        _generatePiece(forceFit: false),
+    ];
+    for (var i = generated.length - 1; i > 0; i--) {
+      final j = _rng.nextInt(i + 1);
+      final tmp = generated[i];
+      generated[i] = generated[j];
+      generated[j] = tmp;
+    }
+    for (var i = 0; i < activeIndices.length; i++) {
+      _tray[activeIndices[i]] = generated[i];
+    }
+    return true;
   }
 
   /// Starts or resets a game in the requested [newMode].
@@ -141,6 +276,8 @@ class PrismEngine {
     movesUsed = 0;
     currentDifficultyTier = 1;
     isBossStage = false;
+    bossAbility = BossAbility.none;
+    bossTurnCounter = 0;
     isOutOfMoves = false;
     blitzSecondsLeft = blitzInitialSeconds.toDouble();
     isGameOver = false;
@@ -149,6 +286,7 @@ class PrismEngine {
     _forgedPiece = null;
     _forgeCharge = 0;
     _forgeUsedThisTurn = false;
+    _undoStack.clear();
 
     if (newMode == GameMode.quest) {
       questStageNumber = (stageNumber ?? questStageNumber).clamp(
@@ -159,6 +297,7 @@ class PrismEngine {
       moveLimit = spec.moveLimit;
       currentDifficultyTier = spec.difficultyTier;
       isBossStage = spec.isBossStage;
+      bossAbility = spec.bossAbility;
       _rng = SeededRandom(
         customSeed ??
             SeededRandom.hashString('prism_forge_quest_${spec.stageNumber}_v2'),
@@ -368,6 +507,7 @@ class PrismEngine {
     final incoming = _tray[trayIndex];
     if (incoming == null) return false;
 
+    _pushUndoSnapshot();
     final outgoing = _forgedPiece;
     _forgedPiece = incoming;
     _forgeCharge = incoming.isWildcard ? forgeMaxCharge : 0;
@@ -677,6 +817,7 @@ class PrismEngine {
     if (piece == null || !canPlaceAt(piece, gx, gy)) {
       return const MoveOutcome(placed: false);
     }
+    _pushUndoSnapshot();
     _tray[trayIndex] = null;
     return _commitPlacedPiece(piece, gx, gy, fromForge: false);
   }
@@ -688,9 +829,75 @@ class PrismEngine {
     if (piece == null || !canPlaceAt(piece, gx, gy)) {
       return const MoveOutcome(placed: false);
     }
+    _pushUndoSnapshot();
     _forgedPiece = null;
     _forgeCharge = 0;
     return _commitPlacedPiece(piece, gx, gy, fromForge: true);
+  }
+
+  /// Advances Boss turn counter on Boss stages (#10..#1000) and executes the
+  /// active Boss's signature mechanic when its cooldown expires.
+  ({BossAbility triggered, List<GridPoint> affected}) _applyBossTurnTick() {
+    final cd = bossAbility.cooldownMoves;
+    if (!isBossStage || bossAbility == BossAbility.none || cd <= 0) {
+      return (triggered: BossAbility.none, affected: const <GridPoint>[]);
+    }
+    bossTurnCounter++;
+    if (bossTurnCounter < cd) {
+      return (triggered: BossAbility.none, affected: const <GridPoint>[]);
+    }
+    bossTurnCounter = 0;
+
+    final eligible = <GridPoint>[];
+    for (var y = 0; y < gridSize; y++) {
+      for (var x = 0; x < gridSize; x++) {
+        final cell = _grid[y][x];
+        if (cell == null || cell.isPrismCore || cell.isWildcard) continue;
+        switch (bossAbility) {
+          case BossAbility.frostWeaver:
+            if (cell.frostHits == 0 && !cell.isLocked) {
+              eligible.add(GridPoint(x, y));
+            }
+          case BossAbility.sealWarden:
+            if (!cell.isLocked && cell.frostHits == 0) {
+              eligible.add(GridPoint(x, y));
+            }
+          case BossAbility.prismShifter:
+            eligible.add(GridPoint(x, y));
+          case BossAbility.none:
+            break;
+        }
+      }
+    }
+    if (eligible.isEmpty) {
+      return (triggered: BossAbility.none, affected: const <GridPoint>[]);
+    }
+
+    final affected = <GridPoint>[];
+    switch (bossAbility) {
+      case BossAbility.frostWeaver:
+        final pt = eligible[_rng.nextInt(eligible.length)];
+        _grid[pt.y][pt.x] = _grid[pt.y][pt.x]!.copyWith(frostHits: 1);
+        affected.add(pt);
+      case BossAbility.sealWarden:
+        final pt = eligible[_rng.nextInt(eligible.length)];
+        _grid[pt.y][pt.x] = _grid[pt.y][pt.x]!.copyWith(isLocked: true);
+        affected.add(pt);
+      case BossAbility.prismShifter:
+        final count = math.min(2, eligible.length);
+        for (var i = 0; i < count; i++) {
+          final pickIdx = _rng.nextInt(eligible.length);
+          final pt = eligible.removeAt(pickIdx);
+          final c = _grid[pt.y][pt.x]!;
+          _grid[pt.y][pt.x] = c.copyWith(
+            colorIndex: (c.colorIndex + 1) % paletteColorCount,
+          );
+          affected.add(pt);
+        }
+      case BossAbility.none:
+        break;
+    }
+    return (triggered: bossAbility, affected: affected);
   }
 
   MoveOutcome _commitPlacedPiece(
@@ -761,6 +968,7 @@ class PrismEngine {
     var brokenLocks = 0;
     final clearedCells = <GridPoint>[];
     var allClear = false;
+    var enteredFever = false;
 
     final totalLines = fullRows.length + fullCols.length;
     if (totalLines > 0) {
@@ -832,7 +1040,7 @@ class PrismEngine {
       final wasFever = isFeverActive;
       streak = math.min(8, streak + 1);
       streakTurnsLeft = 3;
-      final enteredFever = !wasFever && isFeverActive;
+      enteredFever = !wasFever && isFeverActive;
       energy = math.min(
         100,
         energy +
@@ -875,57 +1083,6 @@ class PrismEngine {
 
       score += linePts;
       pointsEarned += linePts;
-
-      // Step E — Prism Anvil 3-Turn Tempering Progression!
-      _forgeUsedThisTurn = false;
-      var forgeTempered = false;
-      if (!fromForge && _forgedPiece != null && _forgeCharge < forgeMaxCharge) {
-        _forgeCharge++;
-        if (_forgeCharge >= forgeMaxCharge && !_forgedPiece!.isWildcard) {
-          _forgedPiece = _forgedPiece!.copyWith(
-            isWildcard: true,
-            prismCellIndex: _forgedPiece!.prismCellIndex >= 0
-                ? _forgedPiece!.prismCellIndex
-                : 0,
-          );
-          forgeTempered = true;
-        }
-      }
-
-      // Step F — Refill tray & check victory / game over.
-      if (_tray.every((p) => p == null)) {
-        refillTray();
-      }
-
-      if (isObjectiveComplete) {
-        isVictory = true;
-      } else if (hasMoveLimit && movesLeft <= 0) {
-        isOutOfMoves = true;
-        isGameOver = true;
-      } else if (!hasAnyValidMove()) {
-        isGameOver = true;
-      }
-
-      return MoveOutcome(
-        placed: true,
-        pointsEarned: pointsEarned,
-        linesCleared: totalLines,
-        clearedRows: fullRows,
-        clearedCols: fullCols,
-        triggeredResonance: triggeredResonance,
-        triggeredPrisms: triggeredPrisms,
-        refractionBeams: refractionBeams,
-        synthesizedCores: synth.cores,
-        forgeTempered: forgeTempered,
-        enteredFever: enteredFever,
-        crackedFrostCount: crackedFrost,
-        brokenLockCount: brokenLocks,
-        clearedCells: clearedCells,
-        allClearBonus: allClear,
-        blitzSecondsAdded: blitzBonus,
-        objectiveCompleted: isVictory,
-        gameOver: isGameOver,
-      );
     } else {
       if (streakTurnsLeft > 0) {
         streakTurnsLeft--;
@@ -950,18 +1107,25 @@ class PrismEngine {
       }
     }
 
-    // Step F — Refill tray & check victory / game over.
+    // Step F — Refill tray & resolve Victory / Boss Ability / Game Over.
     if (_tray.every((p) => p == null)) {
       refillTray();
     }
 
+    var bossStrike = (
+      triggered: BossAbility.none,
+      affected: const <GridPoint>[],
+    );
     if (isObjectiveComplete) {
       isVictory = true;
     } else if (hasMoveLimit && movesLeft <= 0) {
       isOutOfMoves = true;
       isGameOver = true;
-    } else if (!hasAnyValidMove()) {
-      isGameOver = true;
+    } else {
+      bossStrike = _applyBossTurnTick();
+      if (!hasAnyValidMove()) {
+        isGameOver = true;
+      }
     }
 
     return MoveOutcome(
@@ -975,11 +1139,14 @@ class PrismEngine {
       refractionBeams: refractionBeams,
       synthesizedCores: synth.cores,
       forgeTempered: forgeTempered,
+      enteredFever: enteredFever,
       crackedFrostCount: crackedFrost,
       brokenLockCount: brokenLocks,
       clearedCells: clearedCells,
       allClearBonus: allClear,
       blitzSecondsAdded: blitzBonus,
+      bossTriggered: bossStrike.triggered,
+      bossAffectedCells: bossStrike.affected,
       objectiveCompleted: isVictory,
       gameOver: isGameOver,
     );
@@ -1066,6 +1233,7 @@ class PrismEngine {
       return const MoveOutcome(placed: false);
     }
 
+    _pushUndoSnapshot();
     final cleared = <GridPoint>[];
     var crackedFrost = 0;
     var brokenLocks = 0;

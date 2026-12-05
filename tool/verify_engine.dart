@@ -7,11 +7,13 @@
 library;
 
 // ignore_for_file: avoid_relative_lib_imports
+import 'dart:convert';
 import 'dart:io';
 
 import '../lib/audio/prism_synth.dart';
 import '../lib/engine/achievements.dart';
 import '../lib/engine/ad_policy.dart';
+import '../lib/engine/block_skins.dart';
 import '../lib/engine/daily_rewards.dart';
 import '../lib/engine/models.dart';
 import '../lib/engine/prism_engine.dart';
@@ -587,6 +589,222 @@ void main() {
   }
   stdout.writeln(
     '  [OK] 7-Day Crystal Streak, Daily Missions & AI Best-Move Hint Engine verified.',
+  );
+
+  // 11. Verify v7.0: Mid-Run Auto-Save Snapshot, Undo & Shuffle Boosters, 6 Block Skins & Real Boss Mechanics!
+  {
+    // 11a. Block Costume Shop Catalog (6 craft styles + fromName round-trip)
+    _expect(
+      BlockSkinCatalog.all.length == 6,
+      'Block Costume Shop defines all 6 craft styles',
+    );
+    for (final skin in BlockSkinId.values) {
+      final spec = BlockSkinCatalog.byId(skin);
+      _expect(
+        spec.id == skin && BlockSkinCatalog.fromName(skin.name) == skin,
+        'BlockSkin ${skin.name} lookup & serialization round-trip',
+      );
+    }
+
+    // 11b. Undo Stack & Fair-Tray Shuffle
+    final boosterEngine = PrismEngine(seed: 707);
+    boosterEngine.startGame(newMode: GameMode.endless, customSeed: 707);
+    boosterEngine.setTrayForTest(const <PrismPiece?>[
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 2),
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0), GridPoint(1, 0)], colorIndex: 4),
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 1),
+    ]);
+    _expect(!boosterEngine.canUndo, 'Undo stack starts empty');
+    final placed = boosterEngine.placePiece(0, 3, 3);
+    _expect(
+      placed.placed && boosterEngine.canUndo && boosterEngine.grid[3][3] != null,
+      'Placing a piece pushes undo snapshot & occupies (3,3)',
+    );
+    final scoreAfterPlace = boosterEngine.score;
+    _expect(scoreAfterPlace > 0, 'Placement increases score before undo');
+    _expect(boosterEngine.undoLastMove(), 'undoLastMove succeeds');
+    _expect(
+      boosterEngine.grid[3][3] == null &&
+          boosterEngine.score == 0 &&
+          boosterEngine.tray[0] != null &&
+          !boosterEngine.canUndo,
+      'Undo cleanly restores grid, score, tray slot, and empties stack',
+    );
+
+    // Anvil stash + Undo restore
+    _expect(boosterEngine.stashOrSwapWithForge(1), 'Anvil stash succeeds');
+    _expect(
+      boosterEngine.forgedPiece != null && boosterEngine.canUndo,
+      'Anvil stash records undo snapshot',
+    );
+    _expect(boosterEngine.undoLastMove(), 'Undo reverses Anvil stash');
+    _expect(
+      boosterEngine.forgedPiece == null && boosterEngine.tray[1] != null,
+      'Anvil piece returned to tray slot 1 after undo',
+    );
+
+    // Fair-Tray Shuffle on a crowded board
+    for (var y = 0; y < 8; y++) {
+      for (var x = 0; x < 8; x++) {
+        if ((x == 7 && y == 7) || (x == 6 && y == 7)) continue;
+        boosterEngine.setCellForTest(x, y, BoardCell(colorIndex: (x + y) % 6));
+      }
+    }
+    _expect(boosterEngine.shuffleTray(), 'shuffleTray succeeds on crowded board');
+    _expect(
+      boosterEngine.hasAnyValidMove(),
+      'Fair-Tray Shuffle guarantees at least one playable piece on crowded board',
+    );
+
+    // 11c. Mid-Run Snapshot JSON Round-Trip & Auto-Resume
+    final snapEngine = PrismEngine(seed: 1010);
+    snapEngine.startGame(newMode: GameMode.quest, stageNumber: 10, customSeed: 1010);
+    snapEngine.setTrayForTest(const <PrismPiece?>[
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 0),
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 3),
+      PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 5),
+    ]);
+    // Find an empty cell on Stage #10 and place slot 0
+    GridPoint? emptySpot;
+    for (var y = 0; y < 8 && emptySpot == null; y++) {
+      for (var x = 0; x < 8 && emptySpot == null; x++) {
+        if (snapEngine.grid[y][x] == null) emptySpot = GridPoint(x, y);
+      }
+    }
+    _expect(emptySpot != null, 'Boss Stage #10 has open cells');
+    snapEngine.placePiece(0, emptySpot!.x, emptySpot.y);
+    snapEngine.stashOrSwapWithForge(1);
+    final rawJson = snapEngine.exportSnapshot().toJson();
+    final wireJson = jsonDecode(jsonEncode(rawJson)) as Map<Object?, Object?>;
+    final decoded = PrismRunSnapshot.fromJson(wireJson);
+    _expect(decoded != null, 'PrismRunSnapshot wire JSON round-trip decodes');
+
+    final resumed = PrismEngine(seed: 1);
+    resumed.restoreSnapshot(decoded!);
+    _expect(resumed.mode == GameMode.quest, 'restoreSnapshot mode');
+    _expect(resumed.questStageNumber == 10, 'restoreSnapshot stage 10');
+    _expect(
+      resumed.isBossStage && resumed.bossAbility == BossAbility.frostWeaver,
+      'restoreSnapshot Boss ability (${resumed.isBossStage}, ${resumed.bossAbility})',
+    );
+    _expect(
+      resumed.bossTurnCounter == snapEngine.bossTurnCounter,
+      'restoreSnapshot bossTurnCounter (${resumed.bossTurnCounter} == ${snapEngine.bossTurnCounter})',
+    );
+    _expect(
+      resumed.score == snapEngine.score &&
+          resumed.movesUsed == snapEngine.movesUsed,
+      'restoreSnapshot score & moves (${resumed.score}/${resumed.movesUsed})',
+    );
+    _expect(resumed.forgedPiece != null, 'restoreSnapshot forgedPiece');
+    _expect(
+      resumed.grid[emptySpot.y][emptySpot.x] != null,
+      'restoreSnapshot placed cell at (${emptySpot.x},${emptySpot.y})',
+    );
+
+    // 11d. Real Boss Mechanics across Stages #10, #20, #30
+    // Stage #10 -> Frost Weaver (freezes 1 normal block on 4th placement)
+    final boss10 = PrismEngine(seed: 10);
+    boss10.startGame(newMode: GameMode.quest, stageNumber: 10, customSeed: 10);
+    _expect(
+      boss10.isBossStage && boss10.bossAbility == BossAbility.frostWeaver,
+      'Stage #10 assigns BossAbility.frostWeaver',
+    );
+    // Clear board & place 2 normal blocks + 1 core (keeps objective incomplete)
+    for (var y = 0; y < 8; y++) {
+      for (var x = 0; x < 8; x++) {
+        boss10.setCellForTest(x, y, null);
+      }
+    }
+    boss10.setCellForTest(7, 7, const BoardCell(colorIndex: 1, isPrismCore: true));
+    boss10.setCellForTest(0, 7, const BoardCell(colorIndex: 2));
+    MoveOutcome? strike10;
+    for (var m = 0; m < 4; m++) {
+      boss10.setTrayForTest(const <PrismPiece?>[
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 0),
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 3),
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 4),
+      ]);
+      strike10 = boss10.placePiece(0, m, 0);
+    }
+    _expect(
+      strike10 != null &&
+          strike10.bossTriggered == BossAbility.frostWeaver &&
+          strike10.bossAffectedCells.length == 1 &&
+          boss10.grid[strike10.bossAffectedCells.first.y]
+                  [strike10.bossAffectedCells.first.x]
+              ?.frostHits ==
+              1,
+      'Boss Stage #10 Frost Weaver freezes 1 normal block on 4th move',
+    );
+
+    // Stage #20 -> Seal Warden (locks 1 normal block on 5th placement)
+    final boss20 = PrismEngine(seed: 20);
+    boss20.startGame(newMode: GameMode.quest, stageNumber: 20, customSeed: 20);
+    _expect(
+      boss20.isBossStage && boss20.bossAbility == BossAbility.sealWarden,
+      'Stage #20 assigns BossAbility.sealWarden',
+    );
+    for (var y = 0; y < 8; y++) {
+      for (var x = 0; x < 8; x++) {
+        boss20.setCellForTest(x, y, null);
+      }
+    }
+    boss20.setCellForTest(7, 7, const BoardCell(colorIndex: 1, isPrismCore: true));
+    boss20.setCellForTest(0, 7, const BoardCell(colorIndex: 2));
+    MoveOutcome? strike20;
+    for (var m = 0; m < 5; m++) {
+      boss20.setTrayForTest(const <PrismPiece?>[
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 0),
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 3),
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 4),
+      ]);
+      strike20 = boss20.placePiece(0, m, 0);
+    }
+    _expect(
+      strike20 != null &&
+          strike20.bossTriggered == BossAbility.sealWarden &&
+          strike20.bossAffectedCells.length == 1 &&
+          boss20.grid[strike20.bossAffectedCells.first.y]
+                  [strike20.bossAffectedCells.first.x]
+              ?.isLocked ==
+              true,
+      'Boss Stage #20 Seal Warden locks 1 normal block on 5th move',
+    );
+
+    // Stage #30 -> Prism Shifter (shifts colors of 2 normal blocks on 4th placement)
+    final boss30 = PrismEngine(seed: 30);
+    boss30.startGame(newMode: GameMode.quest, stageNumber: 30, customSeed: 30);
+    _expect(
+      boss30.isBossStage && boss30.bossAbility == BossAbility.prismShifter,
+      'Stage #30 assigns BossAbility.prismShifter',
+    );
+    for (var y = 0; y < 8; y++) {
+      for (var x = 0; x < 8; x++) {
+        boss30.setCellForTest(x, y, null);
+      }
+    }
+    boss30.setCellForTest(7, 7, const BoardCell(colorIndex: 1, isPrismCore: true));
+    boss30.setCellForTest(0, 7, const BoardCell(colorIndex: 2));
+    boss30.setCellForTest(1, 7, const BoardCell(colorIndex: 4));
+    MoveOutcome? strike30;
+    for (var m = 0; m < 4; m++) {
+      boss30.setTrayForTest(const <PrismPiece?>[
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 0),
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 3),
+        PrismPiece(cells: <GridPoint>[GridPoint(0, 0)], colorIndex: 5),
+      ]);
+      strike30 = boss30.placePiece(0, m, 0);
+    }
+    _expect(
+      strike30 != null &&
+          strike30.bossTriggered == BossAbility.prismShifter &&
+          strike30.bossAffectedCells.length == 2,
+      'Boss Stage #30 Prism Shifter shifts 2 normal block colors on 4th move',
+    );
+  }
+  stdout.writeln(
+    '  [OK] v7.0 Mid-Run Resume, Undo/Shuffle Boosters, 6 Block Skins & Real Boss Mechanics verified.',
   );
 
   stdout.writeln('=== Summary: $_passed passed, $_failed failed ===');

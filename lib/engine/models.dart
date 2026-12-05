@@ -230,6 +230,69 @@ class PlacementPreview {
   bool get hasRefraction => refractionBeams.isNotEmpty;
 }
 
+/// Active Boss behavior on every 10th milestone Boss Stage (#10, #20, ..., #1000).
+enum BossAbility {
+  /// Standard non-Boss stage.
+  none,
+
+  /// Every 4 placements, chills 1 random normal block with ❄ Frost.
+  frostWeaver,
+
+  /// Every 5 placements, seals 1 random unlocked normal block with 🔒 Lock.
+  sealWarden,
+
+  /// Every 4 placements, shifts the colors of 2 random board blocks.
+  prismShifter,
+}
+
+extension BossAbilityMeta on BossAbility {
+  int get cooldownMoves => switch (this) {
+    BossAbility.none => 0,
+    BossAbility.frostWeaver => 4,
+    BossAbility.sealWarden => 5,
+    BossAbility.prismShifter => 4,
+  };
+
+  String get emoji => switch (this) {
+    BossAbility.none => '',
+    BossAbility.frostWeaver => '❄️',
+    BossAbility.sealWarden => '🔒',
+    BossAbility.prismShifter => '🌀',
+  };
+
+  LocalizedText get title => switch (this) {
+    BossAbility.none => const LocalizedText(tr: '', en: ''),
+    BossAbility.frostWeaver => const LocalizedText(
+      tr: 'Buz Örücü',
+      en: 'Frost Weaver',
+    ),
+    BossAbility.sealWarden => const LocalizedText(
+      tr: 'Mühür Muhafızı',
+      en: 'Seal Warden',
+    ),
+    BossAbility.prismShifter => const LocalizedText(
+      tr: 'Prizma Aynası',
+      en: 'Prism Shifter',
+    ),
+  };
+
+  LocalizedText get strikeBanner => switch (this) {
+    BossAbility.none => const LocalizedText(tr: '', en: ''),
+    BossAbility.frostWeaver => const LocalizedText(
+      tr: '❄️ BUZ ÖRÜCÜ DONDURDU!',
+      en: '❄️ FROST WEAVER CHILLED A BLOCK!',
+    ),
+    BossAbility.sealWarden => const LocalizedText(
+      tr: '🔒 MÜHÜR MUHAFIZI KİLİTLEDİ!',
+      en: '🔒 SEAL WARDEN LOCKED A BLOCK!',
+    ),
+    BossAbility.prismShifter => const LocalizedText(
+      tr: '🌀 PRİZMA AYNASI RENK KAYDIRDI!',
+      en: '🌀 PRISM SHIFTER WARPED COLORS!',
+    ),
+  };
+}
+
 /// Detailed result of placing a piece or unleashing Quantum Nova.
 class MoveOutcome {
   const MoveOutcome({
@@ -249,6 +312,8 @@ class MoveOutcome {
     this.clearedCells = const <GridPoint>[],
     this.allClearBonus = false,
     this.blitzSecondsAdded = 0,
+    this.bossTriggered = BossAbility.none,
+    this.bossAffectedCells = const <GridPoint>[],
     this.objectiveCompleted = false,
     this.gameOver = false,
   });
@@ -269,6 +334,8 @@ class MoveOutcome {
   final List<GridPoint> clearedCells;
   final bool allClearBonus;
   final int blitzSecondsAdded;
+  final BossAbility bossTriggered;
+  final List<GridPoint> bossAffectedCells;
   final bool objectiveCompleted;
   final bool gameOver;
 }
@@ -318,6 +385,18 @@ class QuestStageSpec {
   final int backgroundVariant;
 
   int get totalTargets => targetCores + targetFrost + targetLocks;
+
+  /// Deterministic Boss behavior assigned to every 10th Boss stage.
+  BossAbility get bossAbility {
+    if (!isBossStage) return BossAbility.none;
+    final bossOrdinal = ((stageNumber ~/ 10) - 1).abs();
+    const rotation = <BossAbility>[
+      BossAbility.frostWeaver,
+      BossAbility.sealWarden,
+      BossAbility.prismShifter,
+    ];
+    return rotation[bossOrdinal % rotation.length];
+  }
 }
 
 /// Optimal tactical placement computed by `PrismEngine.findBestMoveHint()`.
@@ -336,4 +415,212 @@ class PrismHint {
   final GridPoint anchor;
   final PlacementPreview preview;
   final int heuristicScore;
+}
+
+/// Complete serializable mid-run board snapshot for Undo & App Resume.
+class PrismRunSnapshot {
+  const PrismRunSnapshot({
+    required this.mode,
+    required this.questStageNumber,
+    required this.dailyDateKey,
+    required this.score,
+    required this.streak,
+    required this.streakTurnsLeft,
+    required this.energy,
+    required this.targetCores,
+    required this.collectedCores,
+    required this.targetFrost,
+    required this.collectedFrost,
+    required this.targetLocks,
+    required this.collectedLocks,
+    required this.moveLimit,
+    required this.movesUsed,
+    required this.currentDifficultyTier,
+    required this.isBossStage,
+    required this.bossAbility,
+    required this.bossTurnCounter,
+    required this.blitzSecondsLeft,
+    required this.reviveUsedInRun,
+    required this.forgeCharge,
+    required this.forgeUsedThisTurn,
+    required this.grid,
+    required this.tray,
+    required this.forgedPiece,
+  });
+
+  final GameMode mode;
+  final int questStageNumber;
+  final String dailyDateKey;
+  final int score;
+  final int streak;
+  final int streakTurnsLeft;
+  final int energy;
+  final int targetCores;
+  final int collectedCores;
+  final int targetFrost;
+  final int collectedFrost;
+  final int targetLocks;
+  final int collectedLocks;
+  final int moveLimit;
+  final int movesUsed;
+  final int currentDifficultyTier;
+  final bool isBossStage;
+  final BossAbility bossAbility;
+  final int bossTurnCounter;
+  final double blitzSecondsLeft;
+  final bool reviveUsedInRun;
+  final int forgeCharge;
+  final bool forgeUsedThisTurn;
+  final List<List<BoardCell?>> grid;
+  final List<PrismPiece?> tray;
+  final PrismPiece? forgedPiece;
+
+  static Map<String, Object?> _cellToJson(BoardCell c) => <String, Object?>{
+    'c': c.colorIndex,
+    if (c.isPrismCore) 'p': 1,
+    if (c.frostHits > 0) 'f': c.frostHits,
+    if (c.isLocked) 'l': 1,
+    if (c.isWildcard) 'w': 1,
+  };
+
+  static BoardCell? _cellFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) return null;
+    final c = raw['c'];
+    if (c is! int) return null;
+    return BoardCell(
+      colorIndex: c.clamp(0, 5),
+      isPrismCore: raw['p'] == 1,
+      frostHits: raw['f'] is int ? (raw['f']! as int).clamp(0, 2) : 0,
+      isLocked: raw['l'] == 1,
+      isWildcard: raw['w'] == 1,
+    );
+  }
+
+  static Map<String, Object?> _pieceToJson(PrismPiece p) => <String, Object?>{
+    'cells': <List<int>>[
+      for (final pt in p.cells) <int>[pt.x, pt.y],
+    ],
+    'c': p.colorIndex,
+    'p': p.prismCellIndex,
+    if (p.isWildcard) 'w': 1,
+  };
+
+  static PrismPiece? _pieceFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) return null;
+    final rawCells = raw['cells'];
+    if (rawCells is! List<Object?> || rawCells.isEmpty) return null;
+    final pts = <GridPoint>[];
+    for (final item in rawCells) {
+      if (item is List<Object?> &&
+          item.length >= 2 &&
+          item[0] is int &&
+          item[1] is int) {
+        pts.add(GridPoint(item[0]! as int, item[1]! as int));
+      }
+    }
+    if (pts.isEmpty) return null;
+    return PrismPiece(
+      cells: pts,
+      colorIndex: raw['c'] is int ? (raw['c']! as int).clamp(0, 5) : 0,
+      prismCellIndex: raw['p'] is int ? raw['p']! as int : -1,
+      isWildcard: raw['w'] == 1,
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'mode': mode.name,
+    'questStageNumber': questStageNumber,
+    'dailyDateKey': dailyDateKey,
+    'score': score,
+    'streak': streak,
+    'streakTurnsLeft': streakTurnsLeft,
+    'energy': energy,
+    'targetCores': targetCores,
+    'collectedCores': collectedCores,
+    'targetFrost': targetFrost,
+    'collectedFrost': collectedFrost,
+    'targetLocks': targetLocks,
+    'collectedLocks': collectedLocks,
+    'moveLimit': moveLimit,
+    'movesUsed': movesUsed,
+    'currentDifficultyTier': currentDifficultyTier,
+    'isBossStage': isBossStage,
+    'bossAbility': bossAbility.name,
+    'bossTurnCounter': bossTurnCounter,
+    'blitzSecondsLeft': blitzSecondsLeft,
+    'reviveUsedInRun': reviveUsedInRun,
+    'forgeCharge': forgeCharge,
+    'forgeUsedThisTurn': forgeUsedThisTurn,
+    'grid': <List<Object?>>[
+      for (final row in grid)
+        <Object?>[for (final c in row) c == null ? null : _cellToJson(c)],
+    ],
+    'tray': <Object?>[
+      for (final p in tray) p == null ? null : _pieceToJson(p),
+    ],
+    'forgedPiece': forgedPiece == null ? null : _pieceToJson(forgedPiece!),
+  };
+
+  static PrismRunSnapshot? fromJson(Map<Object?, Object?> json) {
+    final rawGrid = json['grid'];
+    final rawTray = json['tray'];
+    if (rawGrid is! List<Object?> || rawGrid.length != 8) return null;
+    if (rawTray is! List<Object?> || rawTray.length != 3) return null;
+
+    final parsedGrid = <List<BoardCell?>>[];
+    for (final rawRow in rawGrid) {
+      if (rawRow is! List<Object?> || rawRow.length != 8) return null;
+      parsedGrid.add(<BoardCell?>[for (final c in rawRow) _cellFromJson(c)]);
+    }
+
+    final parsedTray = <PrismPiece?>[for (final p in rawTray) _pieceFromJson(p)];
+    final modeName = json['mode'] is String ? json['mode']! as String : '';
+    final parsedMode = GameMode.values.firstWhere(
+      (m) => m.name == modeName,
+      orElse: () => GameMode.quest,
+    );
+    final bossName = json['bossAbility'] is String
+        ? json['bossAbility']! as String
+        : '';
+    final parsedBoss = BossAbility.values.firstWhere(
+      (b) => b.name == bossName,
+      orElse: () => BossAbility.none,
+    );
+
+    int readInt(String k, [int fallback = 0]) =>
+        json[k] is int ? json[k]! as int : fallback;
+
+    return PrismRunSnapshot(
+      mode: parsedMode,
+      questStageNumber: readInt('questStageNumber', 1).clamp(1, 1000),
+      dailyDateKey: json['dailyDateKey'] is String
+          ? json['dailyDateKey']! as String
+          : '',
+      score: readInt('score'),
+      streak: readInt('streak'),
+      streakTurnsLeft: readInt('streakTurnsLeft'),
+      energy: readInt('energy', 50).clamp(0, 100),
+      targetCores: readInt('targetCores'),
+      collectedCores: readInt('collectedCores'),
+      targetFrost: readInt('targetFrost'),
+      collectedFrost: readInt('collectedFrost'),
+      targetLocks: readInt('targetLocks'),
+      collectedLocks: readInt('collectedLocks'),
+      moveLimit: readInt('moveLimit'),
+      movesUsed: readInt('movesUsed'),
+      currentDifficultyTier: readInt('currentDifficultyTier', 1).clamp(1, 10),
+      isBossStage: json['isBossStage'] == true,
+      bossAbility: parsedBoss,
+      bossTurnCounter: readInt('bossTurnCounter'),
+      blitzSecondsLeft: json['blitzSecondsLeft'] is num
+          ? (json['blitzSecondsLeft']! as num).toDouble().clamp(0.0, 99.0)
+          : 90.0,
+      reviveUsedInRun: json['reviveUsedInRun'] == true,
+      forgeCharge: readInt('forgeCharge').clamp(0, 3),
+      forgeUsedThisTurn: json['forgeUsedThisTurn'] == true,
+      grid: parsedGrid,
+      tray: parsedTray,
+      forgedPiece: _pieceFromJson(json['forgedPiece']),
+    );
+  }
 }

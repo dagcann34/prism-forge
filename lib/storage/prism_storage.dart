@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../engine/block_skins.dart';
 import '../engine/models.dart';
 import '../services/achievements_service.dart';
 
@@ -23,6 +24,11 @@ class PrismSaveData {
     this.prismShards = 50,
     this.bonusHints = 2,
     this.bonusNovas = 1,
+    this.bonusUndos = 2,
+    this.bonusShuffles = 2,
+    this.selectedSkinId = BlockSkinId.crystal,
+    this.unlockedSkinIds = const <BlockSkinId>{BlockSkinId.crystal},
+    this.savedRunJson,
     this.loginStreak = 0,
     this.lastClaimDateKey = '',
     this.missionDateKey = '',
@@ -47,6 +53,11 @@ class PrismSaveData {
   final int prismShards;
   final int bonusHints;
   final int bonusNovas;
+  final int bonusUndos;
+  final int bonusShuffles;
+  final BlockSkinId selectedSkinId;
+  final Set<BlockSkinId> unlockedSkinIds;
+  final Map<String, Object?>? savedRunJson;
   final int loginStreak;
   final String lastClaimDateKey;
   final String missionDateKey;
@@ -71,6 +82,12 @@ class PrismSaveData {
     int? prismShards,
     int? bonusHints,
     int? bonusNovas,
+    int? bonusUndos,
+    int? bonusShuffles,
+    BlockSkinId? selectedSkinId,
+    Set<BlockSkinId>? unlockedSkinIds,
+    Map<String, Object?>? savedRunJson,
+    bool clearSavedRun = false,
     int? loginStreak,
     String? lastClaimDateKey,
     String? missionDateKey,
@@ -96,6 +113,13 @@ class PrismSaveData {
       prismShards: prismShards ?? this.prismShards,
       bonusHints: bonusHints ?? this.bonusHints,
       bonusNovas: bonusNovas ?? this.bonusNovas,
+      bonusUndos: bonusUndos ?? this.bonusUndos,
+      bonusShuffles: bonusShuffles ?? this.bonusShuffles,
+      selectedSkinId: selectedSkinId ?? this.selectedSkinId,
+      unlockedSkinIds: unlockedSkinIds ?? this.unlockedSkinIds,
+      savedRunJson: clearSavedRun
+          ? null
+          : (savedRunJson ?? this.savedRunJson),
       loginStreak: loginStreak ?? this.loginStreak,
       lastClaimDateKey: lastClaimDateKey ?? this.lastClaimDateKey,
       missionDateKey: missionDateKey ?? this.missionDateKey,
@@ -124,6 +148,11 @@ class PrismSaveData {
     'prismShards': prismShards,
     'bonusHints': bonusHints,
     'bonusNovas': bonusNovas,
+    'bonusUndos': bonusUndos,
+    'bonusShuffles': bonusShuffles,
+    'selectedSkinId': selectedSkinId.name,
+    'unlockedSkinIds': unlockedSkinIds.map((s) => s.name).toList()..sort(),
+    if (savedRunJson != null) 'savedRunJson': savedRunJson,
     'loginStreak': loginStreak,
     'lastClaimDateKey': lastClaimDateKey,
     'missionDateKey': missionDateKey,
@@ -185,6 +214,31 @@ class PrismSaveData {
       }
     }
 
+    final unlockedSkins = <BlockSkinId>{BlockSkinId.crystal};
+    final rawSkins = json['unlockedSkinIds'];
+    if (rawSkins is List<Object?>) {
+      for (final item in rawSkins) {
+        if (item is String) {
+          unlockedSkins.add(BlockSkinCatalog.fromName(item));
+        }
+      }
+    }
+    final selectedSkin = BlockSkinCatalog.fromName(
+      json['selectedSkinId'] is String ? json['selectedSkinId']! as String : null,
+    );
+    final effectiveSkin = unlockedSkins.contains(selectedSkin)
+        ? selectedSkin
+        : BlockSkinId.crystal;
+
+    Map<String, Object?>? parsedRun;
+    final rawRun = json['savedRunJson'];
+    if (rawRun is Map<Object?, Object?>) {
+      parsedRun = <String, Object?>{
+        for (final e in rawRun.entries)
+          if (e.key is String) e.key! as String: e.value,
+      };
+    }
+
     final rawStats = json['stats'];
     final stats = rawStats is Map<Object?, Object?>
         ? PlayerStats.fromJson(rawStats)
@@ -215,6 +269,13 @@ class PrismSaveData {
       prismShards: json['prismShards'] is int ? json['prismShards']! as int : 50,
       bonusHints: json['bonusHints'] is int ? json['bonusHints']! as int : 2,
       bonusNovas: json['bonusNovas'] is int ? json['bonusNovas']! as int : 1,
+      bonusUndos: json['bonusUndos'] is int ? json['bonusUndos']! as int : 2,
+      bonusShuffles: json['bonusShuffles'] is int
+          ? json['bonusShuffles']! as int
+          : 2,
+      selectedSkinId: effectiveSkin,
+      unlockedSkinIds: unlockedSkins,
+      savedRunJson: parsedRun,
       loginStreak: json['loginStreak'] is int ? json['loginStreak']! as int : 0,
       lastClaimDateKey: json['lastClaimDateKey'] is String
           ? json['lastClaimDateKey']! as String

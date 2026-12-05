@@ -8,6 +8,7 @@ import 'dart:math' as math;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../engine/block_skins.dart';
 import '../../engine/models.dart';
 import '../../engine/prism_engine.dart';
 import '../../theme/prism_themes.dart';
@@ -531,6 +532,7 @@ void paintCrystalGem({
   required Canvas canvas,
   required Rect cellRect,
   required GemColorRamp ramp,
+  BlockSkinId skinId = BlockSkinId.crystal,
   bool isPrismCore = false,
   int frostHits = 0,
   bool isLocked = false,
@@ -551,7 +553,13 @@ void paintCrystalGem({
 
   final pad = cellRect.width * 0.06;
   final rect = cellRect.deflate(pad);
-  final radius = Radius.circular(math.max(4.5, rect.width * 0.24));
+  final radiusFactor = switch (skinId) {
+    BlockSkinId.candyPop => 0.36,
+    BlockSkinId.neonCyber => 0.16,
+    BlockSkinId.stainedGlass => 0.14,
+    _ => 0.24,
+  };
+  final radius = Radius.circular(math.max(4.5, rect.width * radiusFactor));
   final rrect = RRect.fromRectAndRadius(rect, radius);
 
   if (isGhost) {
@@ -588,6 +596,25 @@ void paintCrystalGem({
           ],
           transform: GradientRotation(pulsePhase * math.pi * 2),
         ).createShader(rect)
+      : skinId == BlockSkinId.neonCyber
+      ? RadialGradient(
+          colors: <Color>[
+            const Color(0xFF0F172A).withValues(alpha: opacity),
+            ramp.shadow.withValues(alpha: opacity),
+            ramp.main.withValues(alpha: opacity),
+          ],
+          stops: const <double>[0.0, 0.72, 1.0],
+        ).createShader(rect)
+      : skinId == BlockSkinId.cosmicPrism
+      ? RadialGradient(
+          center: const Alignment(-0.25, -0.25),
+          colors: <Color>[
+            ramp.highlight.withValues(alpha: opacity),
+            ramp.shadow.withValues(alpha: opacity),
+            const Color(0xFF140D3A).withValues(alpha: opacity),
+          ],
+          stops: const <double>[0.0, 0.55, 1.0],
+        ).createShader(rect)
       : LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -600,37 +627,86 @@ void paintCrystalGem({
         ).createShader(rect);
   canvas.drawRRect(rrect, Paint()..shader = fillShader);
 
-  // 2. Chromatic jewel rim (crisp color-matched rim, never muddy black).
+  // 2. Chromatic jewel rim (skin-tailored trim!).
+  final rimColor = isWildcard
+      ? const Color(0xFFFFF8B8)
+      : switch (skinId) {
+          BlockSkinId.neonCyber => ramp.highlight,
+          BlockSkinId.royalGold => const Color(0xFFFFE14D),
+          BlockSkinId.stainedGlass => const Color(0xFF1E293B),
+          BlockSkinId.cosmicPrism => const Color(0xFFC4B5FD),
+          _ => ramp.shadow,
+        };
   canvas.drawRRect(
     rrect,
     Paint()
-      ..color = (isWildcard ? const Color(0xFFFFF8B8) : ramp.shadow).withValues(
-        alpha: 0.86 * opacity,
-      )
+      ..color = rimColor.withValues(alpha: 0.90 * opacity)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.4, rect.width * 0.05),
+      ..strokeWidth = skinId == BlockSkinId.royalGold ||
+              skinId == BlockSkinId.neonCyber
+          ? math.max(1.8, rect.width * 0.068)
+          : math.max(1.4, rect.width * 0.05),
   );
 
-  // 3. Inner jelly-crystal facet + bottom-right caustic bounce.
+  // 3. Inner facet & skin-specific craft ornament.
   final innerRect = rect.deflate(rect.width * 0.16);
   final innerRRect = RRect.fromRectAndRadius(
     innerRect,
-    Radius.circular(math.max(2.5, rect.width * 0.12)),
+    Radius.circular(math.max(2.5, rect.width * (radiusFactor * 0.6))),
   );
-  canvas.drawRRect(
-    innerRRect,
-    Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: <Color>[
-          Colors.white.withValues(alpha: 0.34 * opacity),
-          Colors.white.withValues(alpha: 0.02 * opacity),
-          ramp.highlight.withValues(alpha: 0.34 * opacity),
-        ],
-        stops: const <double>[0.0, 0.58, 1.0],
-      ).createShader(innerRect),
-  );
+  if (skinId == BlockSkinId.neonCyber) {
+    canvas.drawRRect(
+      innerRRect,
+      Paint()
+        ..color = ramp.main.withValues(alpha: 0.65 * opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  } else if (skinId == BlockSkinId.royalGold) {
+    canvas.drawRRect(
+      innerRRect,
+      Paint()
+        ..color = const Color(0xFFFFF5A5).withValues(alpha: 0.72 * opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3,
+    );
+  } else if (skinId == BlockSkinId.stainedGlass) {
+    final leadPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.42 * opacity)
+      ..strokeWidth = 1.2;
+    final c = rect.center;
+    canvas.drawLine(Offset(c.dx, rect.top + 3), Offset(rect.right - 3, c.dy), leadPaint);
+    canvas.drawLine(Offset(rect.right - 3, c.dy), Offset(c.dx, rect.bottom - 3), leadPaint);
+    canvas.drawLine(Offset(c.dx, rect.bottom - 3), Offset(rect.left + 3, c.dy), leadPaint);
+    canvas.drawLine(Offset(rect.left + 3, c.dy), Offset(c.dx, rect.top + 3), leadPaint);
+  } else if (skinId == BlockSkinId.cosmicPrism) {
+    _draw4PointStar(
+      canvas,
+      Offset(rect.right - rect.width * 0.25, rect.bottom - rect.height * 0.26),
+      rect.width * 0.11,
+      const Color(0xFFFFF3A0).withValues(alpha: 0.85 * opacity),
+    );
+    canvas.drawCircle(
+      Offset(rect.left + rect.width * 0.28, rect.bottom - rect.height * 0.28),
+      rect.width * 0.045,
+      Paint()..color = Colors.white.withValues(alpha: 0.75 * opacity),
+    );
+  } else {
+    canvas.drawRRect(
+      innerRRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.34 * opacity),
+            Colors.white.withValues(alpha: 0.02 * opacity),
+            ramp.highlight.withValues(alpha: 0.34 * opacity),
+          ],
+          stops: const <double>[0.0, 0.58, 1.0],
+        ).createShader(innerRect),
+    );
+  }
 
   // 3b. Periodic diagonal glass specular glint wave across the gem mosaic.
   if (shimmerOffset >= 0.0 && shimmerOffset <= 1.0) {
@@ -650,21 +726,34 @@ void paintCrystalGem({
     }
   }
 
-  // 4. Glossy top-left pill specular + tiny sparkle dot.
-  canvas.drawLine(
-    Offset(rect.left + rect.width * 0.22, rect.top + rect.height * 0.16),
-    Offset(rect.left + rect.width * 0.56, rect.top + rect.height * 0.16),
-    Paint()
-      ..color = Colors.white.withValues(alpha: 0.78 * opacity)
-      ..strokeWidth = math.max(1.6, rect.width * 0.072)
-      ..strokeCap = StrokeCap.round,
-  );
-  _draw4PointStar(
-    canvas,
-    Offset(rect.left + rect.width * 0.23, rect.top + rect.height * 0.26),
-    rect.width * 0.08,
-    Colors.white.withValues(alpha: 0.72 * opacity),
-  );
+  // 4. Glossy top-left pill specular (or twin marshmallow pearls for Candy Pop).
+  if (skinId == BlockSkinId.candyPop) {
+    canvas.drawCircle(
+      Offset(rect.left + rect.width * 0.29, rect.top + rect.height * 0.26),
+      rect.width * 0.10,
+      Paint()..color = Colors.white.withValues(alpha: 0.84 * opacity),
+    );
+    canvas.drawCircle(
+      Offset(rect.left + rect.width * 0.47, rect.top + rect.height * 0.20),
+      rect.width * 0.055,
+      Paint()..color = Colors.white.withValues(alpha: 0.76 * opacity),
+    );
+  } else {
+    canvas.drawLine(
+      Offset(rect.left + rect.width * 0.22, rect.top + rect.height * 0.16),
+      Offset(rect.left + rect.width * 0.56, rect.top + rect.height * 0.16),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.78 * opacity)
+        ..strokeWidth = math.max(1.6, rect.width * 0.072)
+        ..strokeCap = StrokeCap.round,
+    );
+    _draw4PointStar(
+      canvas,
+      Offset(rect.left + rect.width * 0.23, rect.top + rect.height * 0.26),
+      rect.width * 0.08,
+      Colors.white.withValues(alpha: 0.72 * opacity),
+    );
+  }
 
   // 5. ★ Rotating Iridescent Prism Star Core.
   if (isPrismCore) {
@@ -786,6 +875,7 @@ class PrismBoardPainter extends CustomPainter {
     required this.phase,
     required this.particles,
     required this.waves,
+    this.skinId = BlockSkinId.crystal,
     this.cellPopProgress = const <GridPoint, double>{},
     this.reducedMotion = false,
     this.hoverPiece,
@@ -801,6 +891,7 @@ class PrismBoardPainter extends CustomPainter {
   final double phase;
   final List<ShardParticle> particles;
   final List<ShockWave> waves;
+  final BlockSkinId skinId;
   final Map<GridPoint, double> cellPopProgress;
   final bool reducedMotion;
   final PrismPiece? hoverPiece;
@@ -951,6 +1042,7 @@ class PrismBoardPainter extends CustomPainter {
           canvas: canvas,
           cellRect: rect,
           ramp: palette.gemFor(cell.colorIndex),
+          skinId: skinId,
           isPrismCore: cell.isPrismCore,
           frostHits: cell.frostHits,
           isLocked: cell.isLocked,
@@ -1067,6 +1159,7 @@ class PrismBoardPainter extends CustomPainter {
           canvas: canvas,
           cellRect: rect,
           ramp: ramp,
+          skinId: skinId,
           isPrismCore: i == hoverPiece!.prismCellIndex,
           isWildcard: hoverPiece!.isWildcard,
           isGhost: true,
@@ -1295,12 +1388,14 @@ class PieceMiniPainter extends CustomPainter {
   const PieceMiniPainter({
     required this.piece,
     required this.palette,
+    this.skinId = BlockSkinId.crystal,
     this.cellSizeOverride,
     this.phase = 0.0,
   });
 
   final PrismPiece piece;
   final PrismPalette palette;
+  final BlockSkinId skinId;
   final double? cellSizeOverride;
   final double phase;
 
@@ -1323,6 +1418,7 @@ class PieceMiniPainter extends CustomPainter {
         canvas: canvas,
         cellRect: Rect.fromLTWH(ox + c.x * cs, oy + c.y * cs, cs, cs),
         ramp: ramp,
+        skinId: skinId,
         isPrismCore: i == piece.prismCellIndex,
         isWildcard: piece.isWildcard,
         pulsePhase: phase,
@@ -1334,5 +1430,36 @@ class PieceMiniPainter extends CustomPainter {
   bool shouldRepaint(covariant PieceMiniPainter oldDelegate) =>
       oldDelegate.piece != piece ||
       oldDelegate.palette.id != palette.id ||
+      oldDelegate.skinId != skinId ||
       oldDelegate.phase != phase;
+}
+
+/// Renders a single sample gem block in a given [BlockSkinId] for the Skin Shop.
+class SingleGemPreviewPainter extends CustomPainter {
+  const SingleGemPreviewPainter({
+    required this.palette,
+    required this.skinId,
+    this.colorIndex = 0,
+  });
+
+  final PrismPalette palette;
+  final BlockSkinId skinId;
+  final int colorIndex;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    paintCrystalGem(
+      canvas: canvas,
+      cellRect: Offset.zero & size,
+      ramp: palette.gemFor(colorIndex),
+      skinId: skinId,
+      pulsePhase: 0.25,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant SingleGemPreviewPainter oldDelegate) =>
+      oldDelegate.palette.id != palette.id ||
+      oldDelegate.skinId != skinId ||
+      oldDelegate.colorIndex != colorIndex;
 }

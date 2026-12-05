@@ -2,7 +2,7 @@
 /// and retention-safe monetization frequency policy for PRISM FORGE.
 library;
 
-/// Five opt-in, zero-pay-to-win Rewarded placements tailored to PRISM FORGE.
+/// Seven opt-in, zero-pay-to-win Rewarded placements tailored to PRISM FORGE.
 enum RewardedPlacement {
   /// Clears center 3x3 + restores 100% energy (+20s Blitz / +8 moves) on Game Over (max 1/run).
   rescueRevive,
@@ -18,6 +18,12 @@ enum RewardedPlacement {
 
   /// Grants an instant AI Best-Move Tactical Hint when out of free hints.
   tacticalHint,
+
+  /// Undoes the previous placement when out of free Undo tokens.
+  tacticalUndo,
+
+  /// Shuffles the active 3-piece tray with Fair-Tray guarantee when out of Shuffle tokens.
+  trayShuffle,
 }
 
 /// Ad format identifier for impression-level revenue reporting (`onPaidEvent`).
@@ -145,6 +151,8 @@ class AdFrequencyPolicy {
       case RewardedPlacement.rescueRevive:
       case RewardedPlacement.doubleDailyReward:
       case RewardedPlacement.tacticalHint:
+      case RewardedPlacement.tacticalUndo:
+      case RewardedPlacement.trayShuffle:
         break;
       case RewardedPlacement.energyBoost:
         _energyBoostsUsedInRun++;

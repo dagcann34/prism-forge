@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_forge/audio/prism_audio.dart';
+import 'package:prism_forge/engine/block_skins.dart';
+import 'package:prism_forge/engine/models.dart';
+import 'package:prism_forge/engine/prism_engine.dart';
 import 'package:prism_forge/services/achievements_service.dart';
 import 'package:prism_forge/services/ad_service.dart';
 import 'package:prism_forge/storage/prism_storage.dart';
@@ -9,12 +12,14 @@ import 'package:prism_forge/ui/app.dart';
 
 void main() {
   testWidgets(
-    'launches into vibrant PRISM FORGE with Anvil, Trophy Hub, AdMob Rewarded & Banner',
+    'launches into vibrant PRISM FORGE v7.0 with Chest, Skin Shop, Undo, Shuffle, Hint & AdMob',
     (tester) async {
       final mockAds = MockAdService(privacyOptionsRequired: true);
       await tester.pumpWidget(
         PrismForgeApp(
-          storage: MemoryPrismStorage(const PrismSaveData(reducedMotion: true)),
+          storage: MemoryPrismStorage(
+            const PrismSaveData(reducedMotion: true, prismShards: 150),
+          ),
           audio: PrismAudio(),
           adService: mockAds,
           gamesService: PlatformGamesService(),
@@ -55,10 +60,14 @@ void main() {
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
 
-      // Open 7-Day Daily Crystal Chest and claim Day 1 standard reward!
+      // Open 7-Day Chest + Workshop + Block Costume Boutique and claim Day 1 standard reward!
       await tester.tap(find.byKey(const ValueKey<String>('daily_chest_button')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Günlük Kristal Sandığı'), findsOneWidget);
+      expect(find.textContaining('Sandık'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('skin_card_neonCyber')),
+        findsOneWidget,
+      );
       await tester.tap(
         find.byKey(const ValueKey<String>('claim_daily_1x_button')),
       );
@@ -70,6 +79,20 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('hint_button')));
       await tester.pumpAndSettle();
       expect(find.text('💡2'), findsOneWidget);
+
+      // Tap Shuffle button -> shuffles tray and consumes 1 shuffle (2 -> 1)!
+      expect(find.text('🔀2'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('shuffle_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('🔀1'), findsOneWidget);
+
+      // Stash a piece into Anvil (enables Undo!) -> Tap Undo -> consumes 1 undo (2 -> 1)!
+      await tester.tap(find.byKey(const ValueKey<String>('anvil_slot')));
+      await tester.pumpAndSettle();
+      expect(find.text('↩2'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('undo_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('↩1'), findsOneWidget);
 
       // Open interactive bilingual Mastery Guide (How To Play) and dismiss
       await tester.tap(find.byKey(const ValueKey<String>('how_to_play_button')));
@@ -131,6 +154,43 @@ void main() {
       expect(find.text('100%'), findsOneWidget);
       expect(mockAds.rewardedCount, 1);
       expect(mockAds.lastPlacement, RewardedPlacement.energyBoost);
+    },
+  );
+
+  testWidgets(
+    'resumes saved mid-run Boss Stage #10 with Boss Ability countdown badge & equipped Neon skin',
+    (tester) async {
+      final seedEngine = PrismEngine(seed: 10);
+      seedEngine.startGame(newMode: GameMode.quest, stageNumber: 10);
+      seedEngine.score = 420;
+      final savedRun = seedEngine.exportSnapshot().toJson();
+
+      await tester.pumpWidget(
+        PrismForgeApp(
+          storage: MemoryPrismStorage(
+            PrismSaveData(
+              reducedMotion: true,
+              selectedSkinId: BlockSkinId.neonCyber,
+              unlockedSkinIds: const <BlockSkinId>{
+                BlockSkinId.crystal,
+                BlockSkinId.neonCyber,
+              },
+              savedRunJson: savedRun,
+            ),
+          ),
+          audio: PrismAudio(),
+          adService: MockAdService(),
+          gamesService: PlatformGamesService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('#10/1000'), findsOneWidget);
+      expect(find.text('420'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('boss_ability_badge')),
+        findsOneWidget,
+      );
     },
   );
 }
