@@ -37,6 +37,7 @@ import 'board/prism_board_painter.dart';
 import 'widgets/daily_chest_sheet.dart';
 import 'widgets/how_to_play_sheet.dart';
 import 'widgets/prism_juicy_button.dart';
+import 'widgets/prism_launch_splash.dart';
 import 'widgets/stage_intro_banner.dart';
 import 'widgets/stage_picker_sheet.dart';
 import 'widgets/trophy_hub_sheet.dart';
@@ -87,6 +88,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   PrismPalette? _previousPalette;
   StageIntroPayload? _stageIntro;
   int _introSequence = 0;
+  bool _showLaunchSplash = true;
 
   /// Selected slot: 0..2 for tray, -1 for Prism Anvil, null for none.
   int? _selectedSlot;
@@ -248,18 +250,36 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         _ticker.repeat();
       }
     });
-    if (restoredSnap != null) {
+    if (!_showLaunchSplash) {
+      if (restoredSnap != null) {
+        _showBanner(
+          _locale == AppLocale.tr
+              ? '▶ KALDIĞIN YERDEN DEVAM!'
+              : '▶ RESUMED SAVED GAME!',
+          _palette.prismGold,
+        );
+      } else if (widget.initialMode == GameMode.quest &&
+          !nextSave.reducedMotion) {
+        _triggerStageIntroForCurrentQuest();
+      }
+    }
+    _syncBlitzTimer();
+    unawaited(_syncBackendOnBoot());
+  }
+
+  void _enterGameFromSplash() {
+    widget.audio.playCue(PrismSoundCue.pickup);
+    setState(() => _showLaunchSplash = false);
+    if (_engine.hasResumableProgress) {
       _showBanner(
         _locale == AppLocale.tr
             ? '▶ KALDIĞIN YERDEN DEVAM!'
             : '▶ RESUMED SAVED GAME!',
         _palette.prismGold,
       );
-    } else if (widget.initialMode == GameMode.quest && !nextSave.reducedMotion) {
+    } else if (_engine.mode == GameMode.quest && !_save.reducedMotion) {
       _triggerStageIntroForCurrentQuest();
     }
-    _syncBlitzTimer();
-    unawaited(_syncBackendOnBoot());
   }
 
   Future<void> _syncBackendOnBoot() async {
@@ -990,51 +1010,16 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     setState(() {});
   }
 
-  Future<void> _handleRewardedEnergyBoost() async {
-    if (_engine.isGameOver ||
-        _engine.isVictory ||
-        _engine.energy >= 100 ||
-        !widget.adService.policy.canUseEnergyBoost) {
-      return;
-    }
-    final earned = await _runWithMutedAudio(
-      () => widget.adService.showRewarded(RewardedPlacement.energyBoost),
-    );
-    if (!mounted) return;
-    if (!earned) {
-      _showAdLoadingNotice();
-      return;
-    }
-    _engine.grantEnergyBoost();
-    widget.audio.playCue(PrismSoundCue.prismTempered);
-    _showBanner(
-      _locale == AppLocale.tr ? '⚡ +100% NOVA ENERJİSİ!' : '⚡ +100% NOVA ENERGY!',
-      _palette.prismGold,
-    );
-    setState(() {});
-  }
-
-  Future<void> _handleRewardedInstantTemper() async {
-    if (!_engine.canInstantTemperForge ||
-        !widget.adService.policy.canUseInstantTemper) {
-      return;
-    }
-    final earned = await _runWithMutedAudio(
-      () => widget.adService.showRewarded(RewardedPlacement.instantTemper),
-    );
-    if (!mounted) return;
-    if (!earned) {
-      _showAdLoadingNotice();
-      return;
-    }
-    if (_engine.instantTemperForge()) {
-      widget.audio.playCue(PrismSoundCue.prismTempered);
-      _showBanner(
-        _locale == AppLocale.tr ? '🌈 ANINDA JOKER ★!' : '🌈 INSTANT WILDCARD ★!',
-        _palette.prismGold,
+  Future<void> _transitionModeWithAutoAd(GameMode mode, {int? stage}) async {
+    final shouldShowTransitionAd =
+        _engine.isGameOver || _engine.isVictory || _engine.score >= 150;
+    if (shouldShowTransitionAd) {
+      await _runWithMutedAudio(
+        () => widget.adService.maybeShowInterstitial(),
       );
-      setState(() {});
+      if (!mounted) return;
     }
+    _startMode(mode, stage: stage);
   }
 
   void _openTrophyHub() {
@@ -1485,6 +1470,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         builder: (context) => HowToPlaySheet(
           palette: _palette,
           locale: _locale,
+          reducedMotion: _save.reducedMotion,
         ),
       ),
     );
@@ -1745,64 +1731,90 @@ class _PrismGameScreenState extends State<PrismGameScreen>
 
     return Theme(
       data: p.toThemeData(),
-      child: Scaffold(
-        backgroundColor: p.background,
-        body: Stack(
-          children: <Widget>[
-            // 12-atmosphere animated backdrop with silky 650ms theme cross-fade!
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: Listenable.merge(<Listenable>[
-                    _ticker,
-                    _themeCrossFade,
-                  ]),
-                  builder: (context, _) => CustomPaint(
-                    painter: AmbientBackdropPainter(
-                      palette: p,
-                      previousPalette: _previousPalette,
-                      transitionT: Curves.easeInOutCubic.transform(
-                        _themeCrossFade.value,
-                      ),
-                      phase: _save.reducedMotion ? 0.25 : _ticker.value,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: AnimatedSwitcher(
+        duration: _save.reducedMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 420),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, anim) {
+          final scale = Tween<double>(begin: 0.96, end: 1.0).animate(anim);
+          return FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(scale: scale, child: child),
+          );
+        },
+        child: _showLaunchSplash
+            ? PrismLaunchSplash(
+                key: const ValueKey<String>('launch_splash_curtain'),
+                locale: _locale,
+                hasResumableRun: _engine.hasResumableProgress,
+                currentStage: _engine.questStageNumber,
+                reducedMotion: _save.reducedMotion,
+                onPlay: _enterGameFromSplash,
+                onHowToPlay: _openHowToPlay,
+                onToggleLocale: _toggleLocale,
+              )
+            : Scaffold(
+                key: const ValueKey<String>('main_game_scaffold'),
+                backgroundColor: p.background,
+                body: Stack(
                   children: <Widget>[
-                    _buildHeader(p),
-                    const SizedBox(height: 8),
-                    _buildModeStrip(p),
-                    const SizedBox(height: 8),
-                    _buildScoreHud(p),
-                    const SizedBox(height: 6),
-                    _buildContextBar(p),
-                    const SizedBox(height: 8),
-                    _buildEnergyBar(p),
-                    const SizedBox(height: 8),
-                    Expanded(child: _buildBoardArea(p)),
-                    const SizedBox(height: 10),
-                    _buildTrayWithAnvil(p),
-                    const SizedBox(height: 8),
-                    _buildFooter(p),
-                    if (widget.adService.isBannerVisible) ...<Widget>[
-                      const SizedBox(height: 6),
-                      _buildSafeAdBannerSlot(p),
-                    ],
+                    // 12-atmosphere animated backdrop with silky 650ms theme cross-fade!
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        child: AnimatedBuilder(
+                          animation: Listenable.merge(<Listenable>[
+                            _ticker,
+                            _themeCrossFade,
+                          ]),
+                          builder: (context, _) => CustomPaint(
+                            painter: AmbientBackdropPainter(
+                              palette: p,
+                              previousPalette: _previousPalette,
+                              transitionT: Curves.easeInOutCubic.transform(
+                                _themeCrossFade.value,
+                              ),
+                              phase: _save.reducedMotion ? 0.25 : _ticker.value,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _buildHeader(p),
+                            const SizedBox(height: 8),
+                            _buildModeStrip(p),
+                            const SizedBox(height: 8),
+                            _buildScoreHud(p),
+                            const SizedBox(height: 6),
+                            _buildContextBar(p),
+                            const SizedBox(height: 8),
+                            _buildEnergyBar(p),
+                            const SizedBox(height: 8),
+                            Expanded(child: _buildBoardArea(p)),
+                            const SizedBox(height: 10),
+                            _buildTrayWithAnvil(p),
+                            const SizedBox(height: 8),
+                            _buildFooter(p),
+                            if (widget.adService.isBannerVisible) ...<Widget>[
+                              const SizedBox(height: 6),
+                              _buildSafeAdBannerSlot(p),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (draggingPiece != null && _dragGlobalPos != null)
+                      _buildFloatingDragPiece(p, draggingPiece, _dragGlobalPos!),
                   ],
                 ),
               ),
-            ),
-            if (draggingPiece != null && _dragGlobalPos != null)
-              _buildFloatingDragPiece(p, draggingPiece, _dragGlobalPos!),
-          ],
-        ),
       ),
     );
   }
@@ -1996,7 +2008,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               glow: _engine.mode == m,
               customInk: _engine.mode == m ? null : p.ink,
               reducedMotion: _save.reducedMotion,
-              onTap: () => _startMode(m),
+              onTap: () => unawaited(_transitionModeWithAutoAd(m)),
               child: Text(
                 PrismStrings.modeLabel(m).resolve(_locale),
                 maxLines: 1,
@@ -2384,11 +2396,6 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         _engine.energy < PrismEngine.novaEnergyCost &&
         !_engine.isGameOver &&
         !_engine.isVictory;
-    final canRewardedBoost =
-        _engine.energy < PrismEngine.novaEnergyCost &&
-        widget.adService.policy.canUseEnergyBoost &&
-        !_engine.isGameOver &&
-        !_engine.isVictory;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 420),
@@ -2440,7 +2447,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           if (canUseBonusNova) ...<Widget>[
             PrismJuicyButton(
               key: const ValueKey<String>('bonus_nova_button'),
@@ -2459,35 +2466,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                 ),
               ),
             ),
-            const SizedBox(width: 5),
-          ],
-          if (canRewardedBoost) ...<Widget>[
-            PrismJuicyButton(
-              key: const ValueKey<String>('rewarded_energy_button'),
-              style: PrismJuiceStyle.gold,
-              height: 33,
-              borderRadius: 11,
-              lipHeight: 2.6,
-              padding: const EdgeInsets.symmetric(horizontal: 7),
-              glow: true,
-              reducedMotion: _save.reducedMotion,
-              onTap: () => unawaited(_handleRewardedEnergyBoost()),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(Icons.play_circle_filled_rounded, size: 14),
-                  SizedBox(width: 3),
-                  Text(
-                    '+100%',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 5),
+            const SizedBox(width: 6),
           ],
           _powerButton(
             key: const ValueKey<String>('rotate_button'),
@@ -3330,119 +3309,138 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   }
 
   Widget _buildFooter(PrismPalette p) {
-    final showInstantTemper =
-        _engine.canInstantTemperForge &&
-        widget.adService.policy.canUseInstantTemper;
+    final isTr = _locale == AppLocale.tr;
     final canAct = !_engine.isGameOver && !_engine.isVictory;
     final canUndo = _engine.canUndo;
-    final undoLabel = _save.bonusUndos > 0 ? '↩${_save.bonusUndos}' : '🎬↩';
+    final undoLabel = _save.bonusUndos > 0 ? '↩${_save.bonusUndos}' : '↩';
     final shuffleLabel = _save.bonusShuffles > 0
         ? '🔀${_save.bonusShuffles}'
-        : '🎬🔀';
-    final hintLabel = _save.bonusHints > 0
-        ? '💡${_save.bonusHints}'
-        : '🎬💡';
+        : '🔀';
+    final hintLabel = _save.bonusHints > 0 ? '💡${_save.bonusHints}' : '💡';
 
     return Row(
       children: <Widget>[
         Expanded(
-          child: Text(
-            PrismStrings.legendShort.resolve(_locale),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: p.ink.withValues(alpha: 0.78),
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        if (showInstantTemper) ...<Widget>[
-          const SizedBox(width: 4),
-          PrismJuicyButton(
-            key: const ValueKey<String>('rewarded_temper_button'),
-            style: PrismJuiceStyle.gold,
-            borderRadius: 10,
-            lipHeight: 2.5,
-            padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 5.5),
-            glow: true,
+          child: PrismJuicyButton(
+            key: const ValueKey<String>('undo_button'),
+            style: PrismJuiceStyle.azure,
+            height: 34,
+            borderRadius: 11,
+            lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            enabled: canUndo,
             reducedMotion: _save.reducedMotion,
-            onTap: () => unawaited(_handleRewardedInstantTemper()),
+            onTap: canUndo ? () => unawaited(_handleUndo()) : null,
             child: Text(
-              _locale == AppLocale.tr ? '🎬Örs' : '🎬Wild',
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
+              undoLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
-        ],
-        const SizedBox(width: 4),
-        PrismJuicyButton(
-          key: const ValueKey<String>('undo_button'),
-          style: PrismJuiceStyle.azure,
-          borderRadius: 10,
-          lipHeight: 2.6,
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
-          enabled: canUndo,
-          reducedMotion: _save.reducedMotion,
-          onTap: canUndo ? () => unawaited(_handleUndo()) : null,
-          child: Text(
-            undoLabel,
-            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: PrismJuicyButton(
+            key: const ValueKey<String>('shuffle_button'),
+            style: PrismJuiceStyle.tangerine,
+            height: 34,
+            borderRadius: 11,
+            lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            enabled: canAct,
+            reducedMotion: _save.reducedMotion,
+            onTap: canAct ? () => unawaited(_handleShuffle()) : null,
+            child: Text(
+              shuffleLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         ),
-        const SizedBox(width: 4),
-        PrismJuicyButton(
-          key: const ValueKey<String>('shuffle_button'),
-          style: PrismJuiceStyle.tangerine,
-          borderRadius: 10,
-          lipHeight: 2.6,
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
-          enabled: canAct,
-          reducedMotion: _save.reducedMotion,
-          onTap: canAct ? () => unawaited(_handleShuffle()) : null,
-          child: Text(
-            shuffleLabel,
-            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
+        const SizedBox(width: 6),
+        Expanded(
+          child: PrismJuicyButton(
+            key: const ValueKey<String>('hint_button'),
+            style: PrismJuiceStyle.lemon,
+            height: 34,
+            borderRadius: 11,
+            lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            enabled: canAct,
+            glow: _activeHint != null,
+            reducedMotion: _save.reducedMotion,
+            onTap: canAct ? () => unawaited(_handleTacticalHint()) : null,
+            child: Text(
+              hintLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         ),
-        const SizedBox(width: 4),
-        PrismJuicyButton(
-          key: const ValueKey<String>('hint_button'),
-          style: PrismJuiceStyle.lemon,
-          borderRadius: 10,
-          lipHeight: 2.6,
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
-          enabled: canAct,
-          glow: _activeHint != null,
-          reducedMotion: _save.reducedMotion,
-          onTap: canAct ? () => unawaited(_handleTacticalHint()) : null,
-          child: Text(
-            hintLabel,
-            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
+        const SizedBox(width: 6),
+        Expanded(
+          child: PrismJuicyButton(
+            key: const ValueKey<String>('how_to_play_button'),
+            style: PrismJuiceStyle.berry,
+            height: 34,
+            borderRadius: 11,
+            lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            reducedMotion: _save.reducedMotion,
+            onTap: _openHowToPlay,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Icon(Icons.help_outline_rounded, size: 14),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text(
+                    isTr ? 'Rehber' : 'Guide',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.6,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(width: 4),
-        PrismJuicyButton(
-          key: const ValueKey<String>('how_to_play_button'),
-          style: PrismJuiceStyle.berry,
-          borderRadius: 10,
-          lipHeight: 2.6,
-          padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 5),
-          reducedMotion: _save.reducedMotion,
-          onTap: _openHowToPlay,
-          child: const Icon(Icons.help_outline_rounded, size: 15),
-        ),
-        const SizedBox(width: 4),
-        PrismJuicyButton(
-          key: const ValueKey<String>('restart_button'),
-          style: PrismJuiceStyle.crimson,
-          borderRadius: 10,
-          lipHeight: 2.6,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5.5),
-          reducedMotion: _save.reducedMotion,
-          onTap: () => _startMode(_engine.mode),
-          child: Text(
-            PrismStrings.restart.resolve(_locale),
-            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
+        const SizedBox(width: 6),
+        Expanded(
+          child: PrismJuicyButton(
+            key: const ValueKey<String>('restart_button'),
+            style: PrismJuiceStyle.crimson,
+            height: 34,
+            borderRadius: 11,
+            lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            reducedMotion: _save.reducedMotion,
+            onTap: () => unawaited(_transitionModeWithAutoAd(_engine.mode)),
+            child: Text(
+              PrismStrings.restart.resolve(_locale),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.8,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         ),
       ],

@@ -14,7 +14,7 @@ import 'package:prism_forge/ui/app.dart';
 
 void main() {
   testWidgets(
-    'launches into vibrant PRISM FORGE v8.0 with English brand, Weekly League, Cloud Backup, Skin Shop, Undo, Shuffle & AdMob',
+    'launches into sleek animated PRISM FORGE v10.0 Splash, 4-Step Visual Guide, Decluttered HUD & Automatic AdMob',
     (tester) async {
       final mockAds = MockAdService(privacyOptionsRequired: true);
       final mockBackend = MockPrismBackendService(
@@ -42,13 +42,53 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // English-only catchy brand name even in Turkish locale!
+      // 1. Sleek Animated Launch Splash Curtain
+      expect(find.text('PRISM FORGE'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('splash_play_button')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('splash_how_to_play_button')),
+        findsOneWidget,
+      );
+
+      // Open Interactive 4-Step Visual Tutorial directly from Launch Splash!
+      await tester.tap(
+        find.byKey(const ValueKey<String>('splash_how_to_play_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ustalık Rehberi'), findsOneWidget);
+      expect(find.textContaining('Adım 1 / 4'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('tutorial_primary_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Adım 2 / 4'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      // Enter the live board via PLAY CTA!
+      await tester.tap(
+        find.byKey(const ValueKey<String>('splash_play_button')),
+      );
+      await tester.pumpAndSettle();
+
+      // 2. Clean, Uncluttered Live Gameplay HUD (no inline ad clutter buttons!)
       expect(find.text('PRISM FORGE'), findsOneWidget);
       expect(find.text('#1/1000'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('anvil_slot')), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('admob_banner_slot')),
         findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('rewarded_energy_button')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('rewarded_temper_button')),
+        findsNothing,
       );
       expect(
         find.byKey(const ValueKey<String>('trophy_button')),
@@ -112,11 +152,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('💡2'), findsOneWidget);
 
-      // Tap Shuffle button -> shuffles tray and consumes 1 shuffle (2 -> 1)!
+      // Tap Shuffle button -> shuffles tray (2 -> 1 -> 0 -> automatic rewarded interstitial!)
       expect(find.text('🔀2'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('shuffle_button')));
       await tester.pumpAndSettle();
       expect(find.text('🔀1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('shuffle_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('🔀'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('shuffle_button')));
+      await tester.pumpAndSettle();
+      expect(mockAds.rewardedCount, 1);
+      expect(mockAds.lastPlacement, RewardedPlacement.trayShuffle);
 
       // Stash a piece into Anvil (enables Undo!) -> Tap Undo -> consumes 1 undo (2 -> 1)!
       await tester.tap(find.byKey(const ValueKey<String>('anvil_slot')));
@@ -126,7 +173,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('↩1'), findsOneWidget);
 
-      // Open interactive bilingual Mastery Guide (How To Play) and dismiss
+      // Open interactive 4-step Mastery Guide (How To Play) from Footer and dismiss
       await tester.tap(find.byKey(const ValueKey<String>('how_to_play_button')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Ustalık Rehberi'), findsOneWidget);
@@ -177,20 +224,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('rotate_button')));
       await tester.pumpAndSettle();
       expect(find.text('15%'), findsOneWidget);
-
-      // Opt-in Rewarded +100% Energy Boost charges Energy straight to 100%!
-      await tester.tap(
-        find.byKey(const ValueKey<String>('rewarded_energy_button')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('100%'), findsOneWidget);
-      expect(mockAds.rewardedCount, 1);
-      expect(mockAds.lastPlacement, RewardedPlacement.energyBoost);
     },
   );
 
   testWidgets(
-    'resumes saved mid-run Boss Stage #10 with Boss Ability countdown badge & equipped Neon skin',
+    'resumes saved mid-run Boss Stage #10 from Launch Splash with Boss Ability countdown badge & equipped Neon skin',
     (tester) async {
       final seedEngine = PrismEngine(seed: 10);
       seedEngine.startGame(newMode: GameMode.quest, stageNumber: 10);
@@ -215,6 +253,13 @@ void main() {
           gamesService: PlatformGamesService(),
           backendService: MockPrismBackendService(),
         ),
+      );
+      await tester.pumpAndSettle();
+
+      // Launch splash displays RESUME CTA with saved stage number!
+      expect(find.text('DEVAM ET (#10)'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('splash_play_button')),
       );
       await tester.pumpAndSettle();
 
