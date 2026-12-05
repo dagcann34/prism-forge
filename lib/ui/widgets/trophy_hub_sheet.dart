@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../engine/daily_rewards.dart';
+import '../../engine/league_cloud.dart';
 import '../../engine/models.dart';
 import '../../services/achievements_service.dart';
 import '../../storage/prism_storage.dart';
@@ -27,6 +28,15 @@ class TrophyHubSheet extends StatelessWidget {
     this.onToggleReducedMotion,
     this.privacyOptionsRequired = false,
     this.onTapPrivacyOptions,
+    this.liveOps = const LiveOpsConfig(),
+    this.leagueWeekKey = '',
+    this.leagueStandings = const <LeagueEntry>[],
+    this.canClaimWeeklyReward = false,
+    this.onClaimWeeklyReward,
+    this.onCopyTransferCode,
+    this.onRestoreTransferCode,
+    this.onSyncCloud,
+    this.hasRemoteBackend = false,
   });
 
   final PrismPalette palette;
@@ -40,6 +50,15 @@ class TrophyHubSheet extends StatelessWidget {
   final VoidCallback? onToggleReducedMotion;
   final bool privacyOptionsRequired;
   final VoidCallback? onTapPrivacyOptions;
+  final LiveOpsConfig liveOps;
+  final String leagueWeekKey;
+  final List<LeagueEntry> leagueStandings;
+  final bool canClaimWeeklyReward;
+  final VoidCallback? onClaimWeeklyReward;
+  final VoidCallback? onCopyTransferCode;
+  final ValueChanged<String>? onRestoreTransferCode;
+  final VoidCallback? onSyncCloud;
+  final bool hasRemoteBackend;
 
   @override
   Widget build(BuildContext context) {
@@ -230,6 +249,53 @@ class TrophyHubSheet extends StatelessWidget {
                         const SizedBox(height: 6),
                         for (final m in todayMissions)
                           _missionCard(context, m, isTr),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // LiveOps Remote Event Banner (served via GitHub Pages / Backend)
+                      if (liveOps.hasActiveEvent) ...<Widget>[
+                        Container(
+                          key: const ValueKey<String>('liveops_event_banner'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.prismGold.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: palette.prismGold,
+                              width: 1.4,
+                            ),
+                          ),
+                          child: Text(
+                            liveOps.resolveBanner(locale).isNotEmpty
+                                ? liveOps.resolveBanner(locale)
+                                : (isTr
+                                      ? '🎉 Canlı Etkinlik: ${liveOps.shardMultiplier}×💎 Kristal!'
+                                      : '🎉 Live Event: ${liveOps.shardMultiplier}×💎 Shards!'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // Weekly Prism League Leaderboard & Tier Card
+                      if (liveOps.weeklyLeagueEnabled &&
+                          leagueStandings.isNotEmpty) ...<Widget>[
+                        _buildWeeklyLeagueCard(context, isTr),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // Cross-Device Cloud Backup & PF1 Transfer Code Card
+                      if (onCopyTransferCode != null ||
+                          onRestoreTransferCode != null) ...<Widget>[
+                        _buildCloudBackupCard(context, isTr),
                         const SizedBox(height: 10),
                       ],
 
@@ -579,10 +645,10 @@ class TrophyHubSheet extends StatelessWidget {
         ),
         content: Text(
           isTr
-              ? 'PRISM FORGE (Prizma Döküm) zorunlu hesap veya e-posta istemez; oyun ilerlemeniz cihazınızda saklanır.\n\n'
+              ? 'PRISM FORGE zorunlu hesap veya e-posta istemez; oyun ilerlemeniz cihazınızda saklanır ve isterseniz anonim Transfer Kodu ile yedeklenebilir.\n\n'
                     'Ücretsiz oyun deneyimini desteklemek için Google AdMob reklamları (Banner, Geçiş ve isteğe bağlı Ödüllü Video) kullanılır. AB/BK kullanıcıları için Google UMP rıza yönetimi ve iOS için ATT izni desteklenir.\n\n'
                     'Tam Gizlilik Politikası:\nhttps://dagcann34.github.io/prism-forge/privacy.html'
-              : 'PRISM FORGE requires no forced login or email; your game progress is stored locally on your device.\n\n'
+              : 'PRISM FORGE requires no forced login or email; your game progress is stored locally on your device and can be backed up via an anonymous Transfer Code.\n\n'
                     'To keep the game free, Google AdMob ads (Banner, Interstitial, and opt-in Rewarded Videos) are served with Google UMP GDPR consent and iOS ATT support.\n\n'
                     'Full Privacy Policy:\nhttps://dagcann34.github.io/prism-forge/privacy.html',
           style: TextStyle(color: palette.mutedInk, fontSize: 12.5, height: 1.4),
@@ -596,6 +662,374 @@ class TrophyHubSheet extends StatelessWidget {
                 color: palette.accent,
                 fontWeight: FontWeight.w900,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeeklyLeagueCard(BuildContext context, bool isTr) {
+    final tier = WeeklyLeagueCatalog.tierForPoints(save.weeklyLeaguePoints);
+    final daysLeft = WeeklyLeagueCatalog.daysUntilReset(DateTime.now());
+    final localRow = leagueStandings.firstWhere(
+      (e) => e.isLocalPlayer,
+      orElse: () => leagueStandings.first,
+    );
+    final topRows = leagueStandings.take(5).toList();
+    final hasLocalInTop = topRows.any((e) => e.isLocalPlayer);
+    final displayRows = hasLocalInTop
+        ? topRows
+        : <LeagueEntry>[...topRows.take(4), localRow];
+    final payout = WeeklyLeagueCatalog.rewardForRank(localRow.rank, tier);
+
+    return Container(
+      key: const ValueKey<String>('weekly_league_card'),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.prismGold.withValues(alpha: 0.65)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(tier.emoji, style: const TextStyle(fontSize: 18)),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      isTr
+                          ? 'Haftalık Lig • ${tier.title.tr}'
+                          : 'Weekly League • ${tier.title.en}',
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      isTr
+                          ? '$leagueWeekKey • #${localRow.rank} Sıra • $daysLeft gün kaldı'
+                          : '$leagueWeekKey • Rank #${localRow.rank} • ${daysLeft}d left',
+                      style: TextStyle(color: palette.mutedInk, fontSize: 10.5),
+                    ),
+                  ],
+                ),
+              ),
+              if (canClaimWeeklyReward && onClaimWeeklyReward != null)
+                ElevatedButton(
+                  key: const ValueKey<String>('claim_weekly_reward_button'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: palette.prismGold,
+                    foregroundColor: const Color(0xFF1C0E45),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    minimumSize: Size.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                  onPressed: () {
+                    onClaimWeeklyReward!();
+                    Navigator.of(context).pop();
+                  },
+                  child: Text(
+                    payout.shortLabel(),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${save.weeklyLeaguePoints} pts',
+                    style: TextStyle(
+                      color: palette.ink,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final entry in displayRows)
+            Container(
+              margin: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: entry.isLocalPlayer
+                    ? palette.prismGold.withValues(alpha: 0.22)
+                    : palette.surface.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: entry.isLocalPlayer
+                      ? palette.prismGold
+                      : palette.ink.withValues(alpha: 0.08),
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 24,
+                    child: Text(
+                      '#${entry.rank}',
+                      style: TextStyle(
+                        color: entry.rank <= 3
+                            ? palette.prismGold
+                            : palette.mutedInk,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      entry.isLocalPlayer
+                          ? '${entry.name} (${isTr ? 'Sen' : 'You'})'
+                          : entry.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: 11.5,
+                        fontWeight: entry.isLocalPlayer
+                            ? FontWeight.w900
+                            : FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${entry.points}',
+                    style: TextStyle(
+                      color: palette.ink,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCloudBackupCard(BuildContext context, bool isTr) {
+    return Container(
+      key: const ValueKey<String>('cloud_backup_card'),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.accent.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.cloud_sync_rounded, color: palette.accent, size: 19),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  isTr
+                      ? 'Bulut Yedek & Transfer Kodu'
+                      : 'Cloud Backup & Transfer Code',
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                hasRemoteBackend
+                    ? (isTr ? 'API Aktif' : 'API Live')
+                    : (liveOps.remoteSynced ? 'LiveOps ✓' : 'Offline ✓'),
+                style: TextStyle(
+                  color: palette.accent,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            isTr
+                ? '1.000 bölüm ilerlemeni tek tıkla kopyala veya başka cihaza aktar.'
+                : 'Copy your 1,000-stage save code or restore progress on any phone.',
+            style: TextStyle(color: palette.mutedInk, fontSize: 10.5),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              if (onCopyTransferCode != null)
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey<String>('copy_transfer_code_button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.ink,
+                      side: BorderSide(
+                        color: palette.accent.withValues(alpha: 0.65),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 7,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: () {
+                      onCopyTransferCode!();
+                      Navigator.of(context).pop();
+                    },
+                    child: Text(
+                      isTr ? '📋 Kodu Kopyala' : '📋 Copy Code',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              if (onCopyTransferCode != null && onRestoreTransferCode != null)
+                const SizedBox(width: 6),
+              if (onRestoreTransferCode != null)
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey<String>('restore_transfer_code_button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.ink,
+                      side: BorderSide(
+                        color: palette.ink.withValues(alpha: 0.28),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 7,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: () => _showRestoreCodeDialog(context, isTr),
+                    child: Text(
+                      isTr ? '📥 Koddan Yükle' : '📥 Restore',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              if (onSyncCloud != null) ...<Widget>[
+                const SizedBox(width: 6),
+                ElevatedButton(
+                  key: const ValueKey<String>('cloud_sync_button'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: palette.accent,
+                    foregroundColor: palette.accentInk,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    minimumSize: Size.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () {
+                    onSyncCloud!();
+                    Navigator.of(context).pop();
+                  },
+                  child: const Icon(Icons.sync_rounded, size: 16),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRestoreCodeDialog(BuildContext context, bool isTr) {
+    final controller = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          isTr ? '📥 Yedek Kodundan Geri Yükle' : '📥 Restore From Transfer Code',
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        content: TextField(
+          key: const ValueKey<String>('restore_code_field'),
+          controller: controller,
+          maxLines: 3,
+          style: TextStyle(color: palette.ink, fontSize: 12),
+          decoration: InputDecoration(
+            hintText: 'PF1-...',
+            hintStyle: TextStyle(color: palette.mutedInk),
+            filled: true,
+            fillColor: palette.surfaceElevated,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: palette.accent),
+            ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(
+              isTr ? 'İptal' : 'Cancel',
+              style: TextStyle(color: palette.mutedInk),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: palette.accentInk,
+            ),
+            onPressed: () {
+              final code = controller.text.trim();
+              Navigator.of(dialogContext).pop();
+              Navigator.of(context).pop();
+              if (code.isNotEmpty) {
+                onRestoreTransferCode?.call(code);
+              }
+            },
+            child: Text(
+              isTr ? 'Geri Yükle' : 'Restore',
+              style: const TextStyle(fontWeight: FontWeight.w900),
             ),
           ),
         ],

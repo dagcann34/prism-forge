@@ -41,6 +41,12 @@ class PrismSaveData {
     this.soundEnabled = true,
     this.hapticsEnabled = true,
     this.reducedMotion = false,
+    this.playerId = '',
+    this.playerName = 'PrismArchitect',
+    this.weeklyLeagueKey = '',
+    this.weeklyLeaguePoints = 0,
+    this.claimedWeeklyRewardKey = '',
+    this.sessionCount = 0,
   });
 
   final int bestEndlessScore;
@@ -70,6 +76,12 @@ class PrismSaveData {
   final bool soundEnabled;
   final bool hapticsEnabled;
   final bool reducedMotion;
+  final String playerId;
+  final String playerName;
+  final String weeklyLeagueKey;
+  final int weeklyLeaguePoints;
+  final String claimedWeeklyRewardKey;
+  final int sessionCount;
 
   PrismSaveData copyWith({
     int? bestEndlessScore,
@@ -100,6 +112,12 @@ class PrismSaveData {
     bool? soundEnabled,
     bool? hapticsEnabled,
     bool? reducedMotion,
+    String? playerId,
+    String? playerName,
+    String? weeklyLeagueKey,
+    int? weeklyLeaguePoints,
+    String? claimedWeeklyRewardKey,
+    int? sessionCount,
   }) {
     return PrismSaveData(
       bestEndlessScore: bestEndlessScore ?? this.bestEndlessScore,
@@ -132,6 +150,13 @@ class PrismSaveData {
       soundEnabled: soundEnabled ?? this.soundEnabled,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       reducedMotion: reducedMotion ?? this.reducedMotion,
+      playerId: playerId ?? this.playerId,
+      playerName: playerName ?? this.playerName,
+      weeklyLeagueKey: weeklyLeagueKey ?? this.weeklyLeagueKey,
+      weeklyLeaguePoints: weeklyLeaguePoints ?? this.weeklyLeaguePoints,
+      claimedWeeklyRewardKey:
+          claimedWeeklyRewardKey ?? this.claimedWeeklyRewardKey,
+      sessionCount: sessionCount ?? this.sessionCount,
     );
   }
 
@@ -165,6 +190,12 @@ class PrismSaveData {
     'soundEnabled': soundEnabled,
     'hapticsEnabled': hapticsEnabled,
     'reducedMotion': reducedMotion,
+    'playerId': playerId,
+    'playerName': playerName,
+    'weeklyLeagueKey': weeklyLeagueKey,
+    'weeklyLeaguePoints': weeklyLeaguePoints,
+    'claimedWeeklyRewardKey': claimedWeeklyRewardKey,
+    'sessionCount': sessionCount,
   };
 
   static PrismSaveData fromJson(Map<String, Object?> json) {
@@ -292,6 +323,21 @@ class PrismSaveData {
       soundEnabled: json['soundEnabled'] != false,
       hapticsEnabled: json['hapticsEnabled'] != false,
       reducedMotion: json['reducedMotion'] == true,
+      playerId: json['playerId'] is String ? json['playerId']! as String : '',
+      playerName: json['playerName'] is String &&
+              (json['playerName']! as String).trim().isNotEmpty
+          ? (json['playerName']! as String).trim()
+          : 'PrismArchitect',
+      weeklyLeagueKey: json['weeklyLeagueKey'] is String
+          ? json['weeklyLeagueKey']! as String
+          : '',
+      weeklyLeaguePoints: json['weeklyLeaguePoints'] is int
+          ? json['weeklyLeaguePoints']! as int
+          : 0,
+      claimedWeeklyRewardKey: json['claimedWeeklyRewardKey'] is String
+          ? json['claimedWeeklyRewardKey']! as String
+          : '',
+      sessionCount: json['sessionCount'] is int ? json['sessionCount']! as int : 0,
     );
   }
 }

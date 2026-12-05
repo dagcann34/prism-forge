@@ -1,0 +1,9 @@
+name = "prism-forge-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# After running: npx wrangler kv namespace create PRISM_KV
+# Uncomment and paste your KV namespace ID below:
+# [[kv_namespaces]]
+# binding = "PRISM_KV"
+# id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

@@ -1,4 +1,4 @@
-/// Bilingual Turkish / English copy for PRISM FORGE (Prizma Döküm).
+/// Bilingual Turkish / English copy for PRISM FORGE.
 library;
 
 import '../engine/models.dart';
@@ -7,7 +7,7 @@ class PrismStrings {
   const PrismStrings._();
 
   static const LocalizedText appTitle = LocalizedText(
-    tr: 'PRİZMA DÖKÜM',
+    tr: 'PRISM FORGE',
     en: 'PRISM FORGE',
   );
 

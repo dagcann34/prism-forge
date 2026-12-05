@@ -1,4 +1,4 @@
-/// Main one-handed portrait gameplay screen for PRISM FORGE (Prizma Döküm).
+/// Main one-handed portrait gameplay screen for PRISM FORGE.
 ///
 /// Features:
 /// - 12 dazzling glass/crystal atmospheres that auto-evolve after every Quest stage
@@ -17,17 +17,20 @@ import 'dart:math' as math;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../audio/prism_audio.dart';
 import '../audio/prism_synth.dart';
 import '../engine/block_skins.dart';
 import '../engine/daily_rewards.dart';
+import '../engine/league_cloud.dart';
 import '../engine/models.dart';
 import '../engine/prism_engine.dart';
 import '../engine/quest_stages.dart';
 import '../l10n/prism_strings.dart';
 import '../services/achievements_service.dart';
 import '../services/ad_service.dart';
+import '../services/prism_backend_service.dart';
 import '../storage/prism_storage.dart';
 import '../theme/prism_themes.dart';
 import 'board/prism_board_painter.dart';
@@ -44,6 +47,7 @@ class PrismGameScreen extends StatefulWidget {
     required this.audio,
     required this.adService,
     required this.gamesService,
+    this.backendService,
     this.initialMode = GameMode.quest,
   });
 
@@ -51,6 +55,7 @@ class PrismGameScreen extends StatefulWidget {
   final PrismAudio audio;
   final AdService adService;
   final PlatformGamesService gamesService;
+  final PrismBackendService? backendService;
   final GameMode initialMode;
 
   @override
@@ -66,6 +71,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   final PrismEngine _engine = PrismEngine();
   final GlobalKey _boardKey = GlobalKey();
   final math.Random _fxRng = math.Random();
+  late final PrismBackendService _backend;
 
   late final AnimationController _ticker;
   late final AnimationController _themeCrossFade;
@@ -75,6 +81,8 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   Timer? _bannerTimer;
 
   PrismSaveData _save = const PrismSaveData();
+  LiveOpsConfig _liveOps = const LiveOpsConfig();
+  List<LeagueEntry> _leagueStandings = const <LeagueEntry>[];
   PrismPalette? _previousPalette;
   StageIntroPayload? _stageIntro;
   int _introSequence = 0;
@@ -104,6 +112,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       : PrismThemes.vibrantForStage(_save.themeId, _endlessRealmTier + 1);
   AppLocale get _locale => _save.locale;
   String get _todayDateKey => PrismEngine.formatDateKey(DateTime.now());
+  String get _currentWeekKey => WeeklyLeagueCatalog.isoWeekKey(DateTime.now());
   int? get _claimableDailyDay => DailyRewardCatalog.computeNextClaimDay(
     currentStreak: _save.loginStreak,
     lastClaimDateKey: _save.lastClaimDateKey,
@@ -111,14 +120,30 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   );
   List<DailyMissionSpec> get _todayMissions =>
       DailyMissionCatalog.forDate(_todayDateKey);
+  bool get _canClaimWeeklyReward =>
+      _save.weeklyLeaguePoints > 0 &&
+      _save.claimedWeeklyRewardKey != _currentWeekKey;
 
   PrismSaveData _syncDailyMissionsDate(PrismSaveData data) {
-    if (data.missionDateKey == _todayDateKey) return data;
-    return data.copyWith(
-      missionDateKey: _todayDateKey,
-      missionProgress: const <String, int>{},
-      claimedMissionIds: const <String>{},
-    );
+    var next = data;
+    if (next.missionDateKey != _todayDateKey) {
+      next = next.copyWith(
+        missionDateKey: _todayDateKey,
+        missionProgress: const <String, int>{},
+        claimedMissionIds: const <String>{},
+      );
+    }
+    if (next.playerId.isEmpty) {
+      final seed = DateTime.now().microsecondsSinceEpoch ^ _fxRng.nextInt(1 << 30);
+      next = next.copyWith(playerId: 'pf_${seed.toRadixString(36)}');
+    }
+    if (next.weeklyLeagueKey != _currentWeekKey) {
+      next = next.copyWith(
+        weeklyLeagueKey: _currentWeekKey,
+        weeklyLeaguePoints: 0,
+      );
+    }
+    return next;
   }
 
   PrismPiece? _pieceForSlot(int? slot) {
@@ -140,6 +165,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   @override
   void initState() {
     super.initState();
+    _backend = widget.backendService ?? HttpPrismBackendService();
     _ticker = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 6),
@@ -190,11 +216,21 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         ? QuestStageCatalog.byNumber(startStage).themeId
         : loaded.themeId;
 
+    final nextSave = loaded.copyWith(
+      themeId: initialTheme,
+      sessionCount: loaded.sessionCount + 1,
+    );
     setState(() {
-      _save = loaded.copyWith(themeId: initialTheme);
-      widget.audio.soundEnabled = loaded.soundEnabled;
-      widget.audio.hapticsEnabled = loaded.hapticsEnabled;
-      widget.adService.policy.adsRemoved = loaded.adsRemoved;
+      _save = nextSave;
+      _leagueStandings = WeeklyLeagueCatalog.buildStandings(
+        weekKey: _currentWeekKey,
+        playerId: nextSave.playerId,
+        playerName: nextSave.playerName,
+        playerPoints: nextSave.weeklyLeaguePoints,
+      );
+      widget.audio.soundEnabled = nextSave.soundEnabled;
+      widget.audio.hapticsEnabled = nextSave.hapticsEnabled;
+      widget.adService.policy.adsRemoved = nextSave.adsRemoved;
       if (restoredSnap != null) {
         _engine.restoreSnapshot(restoredSnap);
       } else {
@@ -207,7 +243,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       _endlessRealmTier = _engine.mode == GameMode.endless
           ? _engine.score ~/ _endlessEvolutionStep
           : 0;
-      if (!loaded.reducedMotion) {
+      if (!nextSave.reducedMotion) {
         _ticker.repeat();
       }
     });
@@ -218,10 +254,32 @@ class _PrismGameScreenState extends State<PrismGameScreen>
             : '▶ RESUMED SAVED GAME!',
         _palette.prismGold,
       );
-    } else if (widget.initialMode == GameMode.quest && !loaded.reducedMotion) {
+    } else if (widget.initialMode == GameMode.quest && !nextSave.reducedMotion) {
       _triggerStageIntroForCurrentQuest();
     }
     _syncBlitzTimer();
+    unawaited(_syncBackendOnBoot());
+  }
+
+  Future<void> _syncBackendOnBoot() async {
+    final cfg = await _backend.fetchLiveOpsConfig();
+    final standings = await _backend.syncWeeklyLeaderboard(
+      weekKey: _currentWeekKey,
+      playerId: _save.playerId,
+      playerName: _save.playerName,
+      playerPoints: _save.weeklyLeaguePoints,
+    );
+    if (!mounted) return;
+    setState(() {
+      _liveOps = cfg;
+      _leagueStandings = standings;
+    });
+    unawaited(
+      _backend.recordEvent('session_start', <String, Object?>{
+        'session': _save.sessionCount,
+        'stage': _save.currentQuestStage,
+      }),
+    );
   }
 
   void _transitionToTheme(
@@ -819,21 +877,43 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       }
     }
 
-    // Grant 💎 Prism Shards for Quest / Boss / Daily clears!
+    // Grant 💎 Prism Shards (multiplied by active LiveOps event!) & Weekly League pts!
     var bonusShards = 0;
+    var leagueDelta = outcome.linesCleared * 25 + (outcome.triggeredResonance ? 40 : 0);
     if (outcome.objectiveCompleted) {
       if (_engine.mode == GameMode.quest) {
-        bonusShards = _engine.isBossStage ? 50 : 20;
+        bonusShards = (_engine.isBossStage ? 50 : 20) * _liveOps.shardMultiplier;
+        leagueDelta += _engine.isBossStage ? 350 : 120;
       } else if (_engine.mode == GameMode.daily) {
-        bonusShards = 35;
+        bonusShards = 35 * _liveOps.shardMultiplier;
+        leagueDelta += 220;
       }
+      unawaited(
+        _backend.recordEvent('stage_clear', <String, Object?>{
+          'mode': _engine.mode.name,
+          'stage': _engine.questStageNumber,
+          'boss': _engine.isBossStage,
+          'score': _engine.score,
+        }),
+      );
     }
 
+    final nextLeaguePts = _save.weeklyLeaguePoints + leagueDelta;
     _save = _save.copyWith(
       stats: nextStats,
       missionProgress: nextMissions,
       prismShards: _save.prismShards + bonusShards,
+      weeklyLeagueKey: _currentWeekKey,
+      weeklyLeaguePoints: nextLeaguePts,
     );
+    if (leagueDelta > 0) {
+      _leagueStandings = WeeklyLeagueCatalog.buildStandings(
+        weekKey: _currentWeekKey,
+        playerId: _save.playerId,
+        playerName: _save.playerName,
+        playerPoints: nextLeaguePts,
+      );
+    }
 
     final newlyUnlocked = AchievementCatalog.evaluateNewUnlocks(
       existingIds: _save.unlockedAchievementIds,
@@ -958,6 +1038,14 @@ class _PrismGameScreenState extends State<PrismGameScreen>
 
   void _openTrophyHub() {
     _save = _syncDailyMissionsDate(_save);
+    if (_leagueStandings.isEmpty) {
+      _leagueStandings = WeeklyLeagueCatalog.buildStandings(
+        weekKey: _currentWeekKey,
+        playerId: _save.playerId,
+        playerName: _save.playerName,
+        playerPoints: _save.weeklyLeaguePoints,
+      );
+    }
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -979,8 +1067,158 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           privacyOptionsRequired: widget.adService.isPrivacyOptionsRequired,
           onTapPrivacyOptions: () =>
               unawaited(widget.adService.showPrivacyOptionsForm()),
+          liveOps: _liveOps,
+          leagueWeekKey: _currentWeekKey,
+          leagueStandings: _leagueStandings,
+          canClaimWeeklyReward: _canClaimWeeklyReward,
+          onClaimWeeklyReward: _handleClaimWeeklyReward,
+          onCopyTransferCode: () => unawaited(_handleCopyTransferCode()),
+          onRestoreTransferCode: _handleRestoreTransferCode,
+          onSyncCloud: () => unawaited(_handleCloudSync()),
+          hasRemoteBackend: _backend.hasCustomApiBackend,
         ),
       ),
+    );
+  }
+
+  void _handleClaimWeeklyReward() {
+    if (!_canClaimWeeklyReward) return;
+    final standings = _leagueStandings.isNotEmpty
+        ? _leagueStandings
+        : WeeklyLeagueCatalog.buildStandings(
+            weekKey: _currentWeekKey,
+            playerId: _save.playerId,
+            playerName: _save.playerName,
+            playerPoints: _save.weeklyLeaguePoints,
+          );
+    final local = standings.firstWhere(
+      (e) => e.isLocalPlayer,
+      orElse: () => standings.first,
+    );
+    final tier = WeeklyLeagueCatalog.tierForPoints(_save.weeklyLeaguePoints);
+    final reward = WeeklyLeagueCatalog.rewardForRank(local.rank, tier);
+    setState(() {
+      _save = _save.copyWith(
+        prismShards: _save.prismShards + reward.shards,
+        bonusUndos: _save.bonusUndos + reward.undos,
+        bonusShuffles: _save.bonusShuffles + reward.shuffles,
+        bonusHints: _save.bonusHints + reward.hints,
+        claimedWeeklyRewardKey: _currentWeekKey,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.achievementUnlock);
+    _showBanner(
+      _locale == AppLocale.tr
+          ? '👑 LİG ÖDÜLÜ: ${reward.shortLabel()}'
+          : '👑 LEAGUE REWARD: ${reward.shortLabel()}',
+      _palette.prismGold,
+    );
+  }
+
+  Future<void> _handleCopyTransferCode() async {
+    final code = CloudSaveCodec.encodeTransferCode(_save.toJson());
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    widget.audio.playCue(PrismSoundCue.pickup);
+    _showBanner(
+      _locale == AppLocale.tr
+          ? '📋 YEDEK KODU KOPYALANDI!'
+          : '📋 TRANSFER CODE COPIED!',
+      _palette.accent,
+    );
+  }
+
+  void _handleRestoreTransferCode(String rawCode) {
+    final decoded = CloudSaveCodec.decodeTransferCode(rawCode);
+    if (decoded == null) {
+      widget.audio.playCue(PrismSoundCue.fail);
+      _showBanner(
+        _locale == AppLocale.tr
+            ? '⚠️ GEÇERSİZ YEDEK KODU!'
+            : '⚠️ INVALID TRANSFER CODE!',
+        const Color(0xFFFF4D6D),
+      );
+      return;
+    }
+    final mergedMap = CloudSaveCodec.mergeSaveMaps(_save.toJson(), decoded);
+    final mergedSave = _syncDailyMissionsDate(PrismSaveData.fromJson(mergedMap));
+    setState(() {
+      _save = mergedSave;
+      _leagueStandings = WeeklyLeagueCatalog.buildStandings(
+        weekKey: _currentWeekKey,
+        playerId: mergedSave.playerId,
+        playerName: mergedSave.playerName,
+        playerPoints: mergedSave.weeklyLeaguePoints,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.stageClear);
+    _showBanner(
+      _locale == AppLocale.tr
+          ? '✅ İLERLEME GERİ YÜKLENDİ!'
+          : '✅ PROGRESS RESTORED!',
+      _palette.prismGold,
+    );
+  }
+
+  Future<void> _handleCloudSync() async {
+    final res = await _backend.syncCloudSave(
+      playerId: _save.playerId,
+      localSaveJson: _save.toJson(),
+      weekKey: _currentWeekKey,
+      playerName: _save.playerName,
+      weeklyPoints: _save.weeklyLeaguePoints,
+    );
+    if (!mounted) return;
+    setState(() {
+      _liveOps = _backend.currentConfig;
+      if (res.standings.isNotEmpty) {
+        _leagueStandings = res.standings;
+      }
+      if (res.mergedRemoteSave != null) {
+        _save = _syncDailyMissionsDate(
+          PrismSaveData.fromJson(res.mergedRemoteSave!),
+        );
+      }
+    });
+    unawaited(widget.storage.save(_save));
+    widget.audio.playCue(PrismSoundCue.pickup);
+    _showBanner(
+      _locale == AppLocale.tr
+          ? (res.usedRemoteBackend
+                ? '☁️ BULUT SENKRONİZE EDİLDİ!'
+                : '📡 LİG & ETKİNLİKLER GÜNCELLENDİ!')
+          : (res.usedRemoteBackend
+                ? '☁️ CLOUD SAVE SYNCED!'
+                : '📡 LEAGUE & LIVEOPS UPDATED!'),
+      _palette.accent,
+    );
+  }
+
+  Future<void> _handleShareResult() async {
+    final text = ShareCardFormatter.formatResult(
+      locale: _locale,
+      mode: _engine.mode,
+      score: _engine.score,
+      victory: _engine.isVictory,
+      stageNumber: _engine.questStageNumber,
+      stars: _engine.isVictory && _engine.mode == GameMode.quest
+          ? _engine.computeQuestStars()
+          : 0,
+      isBoss: _engine.isBossStage,
+      bossAbility: _engine.bossAbility,
+      maxStreak: _engine.streak,
+      dailyDateKey: _engine.dailyDateKey,
+    );
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    widget.audio.playCue(PrismSoundCue.pickup);
+    _showBanner(
+      _locale == AppLocale.tr
+          ? '📤 SKOR KARTI KOPYALANDI!'
+          : '📤 SCORE CARD COPIED!',
+      _palette.prismGold,
     );
   }
 
@@ -2790,6 +3028,29 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                           fontSize: 12.5,
                           fontWeight: FontWeight.w900,
                         ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    key: const ValueKey<String>('share_score_button'),
+                    onPressed: () => unawaited(_handleShareResult()),
+                    icon: Icon(
+                      Icons.ios_share_rounded,
+                      size: 15,
+                      color: p.accent,
+                    ),
+                    label: Text(
+                      _locale == AppLocale.tr
+                          ? 'Skor Kartını Paylaş'
+                          : 'Share Score Card',
+                      style: TextStyle(
+                        color: p.accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),

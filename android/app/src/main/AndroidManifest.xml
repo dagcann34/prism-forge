@@ -4,7 +4,7 @@
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
 
     <application
-        android:label="Prizma Döküm"
+        android:label="PRISM FORGE"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <!-- Google AdMob App ID injected via Gradle manifestPlaceholders (defaults to Google Test App ID) -->

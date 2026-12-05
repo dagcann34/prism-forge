@@ -3,31 +3,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_forge/audio/prism_audio.dart';
 import 'package:prism_forge/engine/block_skins.dart';
+import 'package:prism_forge/engine/league_cloud.dart';
 import 'package:prism_forge/engine/models.dart';
 import 'package:prism_forge/engine/prism_engine.dart';
 import 'package:prism_forge/services/achievements_service.dart';
 import 'package:prism_forge/services/ad_service.dart';
+import 'package:prism_forge/services/prism_backend_service.dart';
 import 'package:prism_forge/storage/prism_storage.dart';
 import 'package:prism_forge/ui/app.dart';
 
 void main() {
   testWidgets(
-    'launches into vibrant PRISM FORGE v7.0 with Chest, Skin Shop, Undo, Shuffle, Hint & AdMob',
+    'launches into vibrant PRISM FORGE v8.0 with English brand, Weekly League, Cloud Backup, Skin Shop, Undo, Shuffle & AdMob',
     (tester) async {
       final mockAds = MockAdService(privacyOptionsRequired: true);
+      final mockBackend = MockPrismBackendService(
+        initialConfig: const LiveOpsConfig(
+          shardMultiplier: 2,
+          eventBannerTr: '🎉 2×💎 KRİSTAL ETKİNLİĞİ!',
+          eventBannerEn: '🎉 2×💎 SHARDS EVENT!',
+          remoteSynced: true,
+        ),
+      );
       await tester.pumpWidget(
         PrismForgeApp(
           storage: MemoryPrismStorage(
-            const PrismSaveData(reducedMotion: true, prismShards: 150),
+            const PrismSaveData(
+              reducedMotion: true,
+              prismShards: 150,
+              weeklyLeaguePoints: 1850,
+            ),
           ),
           audio: PrismAudio(),
           adService: mockAds,
           gamesService: PlatformGamesService(),
+          backendService: mockBackend,
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('PRİZMA DÖKÜM'), findsOneWidget);
+      // English-only catchy brand name even in Turkish locale!
+      expect(find.text('PRISM FORGE'), findsOneWidget);
       expect(find.text('#1/1000'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('anvil_slot')), findsOneWidget);
       expect(
@@ -40,11 +56,27 @@ void main() {
       );
       expect(find.text('Tropik'), findsOneWidget);
 
-      // Open Trophy Vault (zero forced login + Daily Missions + Haptics/FX toggles + UMP Ad Privacy!)
+      // Open Trophy Vault (Weekly League + LiveOps Banner + Cloud Transfer Code + Daily Missions + UMP Ad Privacy!)
       await tester.tap(find.byKey(const ValueKey<String>('trophy_button')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Kupa Vitrini'), findsOneWidget);
       expect(find.textContaining('Günlük Görevler'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('liveops_event_banner')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('weekly_league_card')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('cloud_backup_card')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('copy_transfer_code_button')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey<String>('toggle_haptics_button')),
         findsOneWidget,
@@ -181,6 +213,7 @@ void main() {
           audio: PrismAudio(),
           adService: MockAdService(),
           gamesService: PlatformGamesService(),
+          backendService: MockPrismBackendService(),
         ),
       );
       await tester.pumpAndSettle();

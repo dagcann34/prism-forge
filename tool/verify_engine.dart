@@ -15,6 +15,7 @@ import '../lib/engine/achievements.dart';
 import '../lib/engine/ad_policy.dart';
 import '../lib/engine/block_skins.dart';
 import '../lib/engine/daily_rewards.dart';
+import '../lib/engine/league_cloud.dart';
 import '../lib/engine/models.dart';
 import '../lib/engine/prism_engine.dart';
 import '../lib/engine/quest_stages.dart';
@@ -33,7 +34,7 @@ void _expect(bool condition, String label) {
 
 void main() {
   stdout.writeln(
-    '=== PRISM FORGE (Prizma Döküm) — Pure Dart Engine Verification ===',
+    '=== PRISM FORGE — Pure Dart Engine Verification ===',
   );
 
   // 1. Verify ALL 1,000 Quest Stages, unique bilingual names, lore, Bosses & zero-repeat theme progression!
@@ -805,6 +806,129 @@ void main() {
   }
   stdout.writeln(
     '  [OK] v7.0 Mid-Run Resume, Undo/Shuffle Boosters, 6 Block Skins & Real Boss Mechanics verified.',
+  );
+
+  // 12. Verify v8.0: Weekly Prism League, PF1 Cloud Transfer Codec, CRDT Merge, LiveOps & Share Card!
+  {
+    final wk = WeeklyLeagueCatalog.isoWeekKey(DateTime.utc(2026, 12, 5));
+    _expect(wk == '2026-W49', 'ISO week key computed cleanly ($wk)');
+    _expect(
+      WeeklyLeagueCatalog.tierForPoints(0) == LeagueTier.bronze &&
+          WeeklyLeagueCatalog.tierForPoints(1500) == LeagueTier.silver &&
+          WeeklyLeagueCatalog.tierForPoints(4500) == LeagueTier.gold &&
+          WeeklyLeagueCatalog.tierForPoints(9500) == LeagueTier.diamond &&
+          WeeklyLeagueCatalog.tierForPoints(18000) == LeagueTier.master &&
+          WeeklyLeagueCatalog.tierForPoints(32000) == LeagueTier.grandmaster,
+      'All 6 Weekly Prism League tiers map accurately',
+    );
+
+    final standings = WeeklyLeagueCatalog.buildStandings(
+      weekKey: wk,
+      playerId: 'pf_local_1',
+      playerName: 'Architect',
+      playerPoints: 4800,
+    );
+    _expect(
+      standings.length == 10 &&
+          standings.any((e) => e.isLocalPlayer && e.playerId == 'pf_local_1') &&
+          standings.first.rank == 1 &&
+          standings.first.points >= standings.last.points,
+      'Weekly League builds sorted 10-player standings with local player',
+    );
+
+    final topReward = WeeklyLeagueCatalog.rewardForRank(1, LeagueTier.gold);
+    _expect(
+      topReward.shards == 240 && topReward.undos == 3 && topReward.shuffles == 3,
+      'Rank #1 Gold League payout scales properly',
+    );
+
+    // PF1 Transfer Code encode -> decode round-trip & tamper detection
+    final localSave = <String, Object?>{
+      'bestEndlessScore': 4200,
+      'currentQuestStage': 42,
+      'questStarsByStage': <String, int>{'1': 3, '10': 2},
+      'unlockedSkinIds': <String>['crystal', 'neonCyber'],
+      'prismShards': 180,
+      'weeklyLeagueKey': wk,
+      'weeklyLeaguePoints': 2200,
+      'savedRunJson': <String, Object?>{'ignored': true},
+    };
+    final code = CloudSaveCodec.encodeTransferCode(localSave);
+    _expect(code.startsWith('PF1-'), 'Transfer code uses PF1- prefix');
+    final decoded = CloudSaveCodec.decodeTransferCode(code);
+    _expect(
+      decoded != null &&
+          decoded['currentQuestStage'] == 42 &&
+          decoded['savedRunJson'] == null,
+      'Transfer code decodes cleanly and strips ephemeral savedRunJson',
+    );
+    final tampered = '${code.substring(0, code.length - 1)}0';
+    _expect(
+      CloudSaveCodec.decodeTransferCode(
+            tampered == code ? '${code.substring(0, code.length - 1)}1' : tampered,
+          ) ==
+          null,
+      'Tampered transfer code rejected by FNV-1a checksum',
+    );
+
+    // Conflict-free CRDT save merge
+    final remoteSave = <String, Object?>{
+      'bestEndlessScore': 7100,
+      'currentQuestStage': 25,
+      'questStarsByStage': <String, int>{'10': 3, '20': 3},
+      'unlockedSkinIds': <String>['crystal', 'royalGold'],
+      'prismShards': 320,
+      'weeklyLeagueKey': wk,
+      'weeklyLeaguePoints': 3100,
+    };
+    final merged = CloudSaveCodec.mergeSaveMaps(localSave, remoteSave);
+    final mergedStars = merged['questStarsByStage']! as Map<String, int>;
+    final mergedSkins = merged['unlockedSkinIds']! as List<String>;
+    _expect(
+      merged['bestEndlessScore'] == 7100 &&
+          merged['currentQuestStage'] == 42 &&
+          mergedStars['1'] == 3 &&
+          mergedStars['10'] == 3 &&
+          mergedStars['20'] == 3 &&
+          mergedSkins.contains('neonCyber') &&
+          mergedSkins.contains('royalGold') &&
+          merged['prismShards'] == 320 &&
+          merged['weeklyLeaguePoints'] == 3100,
+      'CloudSaveCodec.mergeSaveMaps preserves max stage, max stars, union skins & scores',
+    );
+
+    // LiveOpsConfig & ShareCardFormatter
+    final cfg = LiveOpsConfig.fromJson(const <String, Object?>{
+      'shardMultiplier': 2,
+      'eventBannerTr': '🎉 2×💎',
+      'eventBannerEn': '🎉 2×💎',
+      'interstitialCooldownSeconds': 180,
+    });
+    _expect(
+      cfg.hasActiveEvent && cfg.shardMultiplier == 2 && cfg.remoteSynced,
+      'LiveOpsConfig parses remote JSON safely',
+    );
+    final shareCard = ShareCardFormatter.formatResult(
+      locale: AppLocale.tr,
+      mode: GameMode.quest,
+      score: 4850,
+      victory: true,
+      stageNumber: 10,
+      stars: 3,
+      isBoss: true,
+      bossAbility: BossAbility.frostWeaver,
+      maxStreak: 4,
+    );
+    _expect(
+      shareCard.contains('PRISM FORGE') &&
+          shareCard.contains('#10/1000') &&
+          shareCard.contains('★★★') &&
+          shareCard.contains('4850'),
+      'ShareCardFormatter outputs clean English-branded PRISM FORGE card',
+    );
+  }
+  stdout.writeln(
+    '  [OK] v8.0 Weekly Prism League, PF1 Cloud Transfer Codec, CRDT Merge, LiveOps & Share Card verified.',
   );
 
   stdout.writeln('=== Summary: $_passed passed, $_failed failed ===');

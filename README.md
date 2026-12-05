@@ -1,4 +1,4 @@
-# PRISM FORGE (Prizma Döküm)
+# PRISM FORGE
 
 Özgün kristal optik mekaniklerine sahip, çevrimdışı öncelikli **Flutter iOS & Android** taktiksel bulmaca oyunu (`com.prismforge.app`).
 
