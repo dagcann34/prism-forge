@@ -382,7 +382,7 @@ class _PrismSplashBackdropPainter extends CustomPainter {
     for (var i = 0; i < rayColors.length; i++) {
       final baseAngle =
           (math.pi * 2 * i / rayColors.length) + phase * math.pi * 0.4;
-      final spread = 0.14;
+      const spread = 0.14;
       final path = Path()
         ..moveTo(cx, cy)
         ..lineTo(
