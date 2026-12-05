@@ -266,6 +266,15 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     _syncBlitzTimer();
     widget.audio.prewarmCoreCues();
     unawaited(_syncBackendOnBoot());
+    unawaited(_trySilentGamesSignIn());
+  }
+
+  Future<void> _trySilentGamesSignIn() async {
+    final silentProfile = await widget.gamesService.trySilentSignIn();
+    if (!mounted) return;
+    if (silentProfile.connected) {
+      _applyGamesProfile(silentProfile);
+    }
   }
 
   void _applyGamesProfile(GamesAccountProfile profile) {
@@ -326,11 +335,6 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   }
 
   Future<void> _syncBackendOnBoot() async {
-    final silentProfile = await widget.gamesService.trySilentSignIn();
-    if (!mounted) return;
-    if (silentProfile.connected) {
-      _applyGamesProfile(silentProfile);
-    }
     final cfg = await _backend.fetchLiveOpsConfig();
     final standings = await _backend.syncWeeklyLeaderboard(
       weekKey: _currentWeekKey,
