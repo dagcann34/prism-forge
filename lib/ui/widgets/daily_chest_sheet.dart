@@ -15,6 +15,7 @@ import '../../engine/models.dart';
 import '../../storage/prism_storage.dart';
 import '../../theme/prism_themes.dart';
 import '../board/prism_board_painter.dart';
+import 'prism_juicy_button.dart';
 
 class DailyChestSheet extends StatelessWidget {
   const DailyChestSheet({
@@ -63,8 +64,11 @@ class DailyChestSheet extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: palette.ink.withValues(alpha: 0.16)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border.all(
+          color: const Color(0xFFFF8A2B).withValues(alpha: 0.55),
+          width: 1.6,
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -76,51 +80,33 @@ class DailyChestSheet extends StatelessWidget {
             children: <Widget>[
               Center(
                 child: Container(
-                  width: 40,
-                  height: 4,
+                  width: 44,
+                  height: 4.5,
                   decoration: BoxDecoration(
-                    color: palette.mutedInk.withValues(alpha: 0.4),
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFFFF5C9F), Color(0xFFFFE548)],
+                    ),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          isTr
-                              ? '🎁 Sandık, Atölye & Kostüm Mağazası'
-                              : '🎁 Chest, Workshop & Skin Shop',
-                          style: TextStyle(
-                            color: palette.ink,
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        Text(
-                          isTr
-                              ? 'Seri: ${save.loginStreak}g • 💎 ${save.prismShards} • 💡 ${save.bonusHints} • ↩ ${save.bonusUndos} • 🔀 ${save.bonusShuffles}'
-                              : 'Streak: ${save.loginStreak}d • 💎 ${save.prismShards} • 💡 ${save.bonusHints} • ↩ ${save.bonusUndos} • 🔀 ${save.bonusShuffles}',
-                          style: TextStyle(
-                            color: palette.mutedInk,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: palette.mutedInk),
-                  ),
+              PrismMenuHeaderRibbon(
+                title: isTr
+                    ? '🎁 Sandık, Atölye & Kostümler'
+                    : '🎁 Chest, Workshop & Skins',
+                subtitle: isTr
+                    ? 'Seri: ${save.loginStreak}g • 💎 ${save.prismShards} • ↩ ${save.bonusUndos} • 🔀 ${save.bonusShuffles} • 💡 ${save.bonusHints}'
+                    : 'Streak: ${save.loginStreak}d • 💎 ${save.prismShards} • ↩ ${save.bonusUndos} • 🔀 ${save.bonusShuffles} • 💡 ${save.bonusHints}',
+                gradient: const <Color>[
+                  Color(0xFFFF4F9A),
+                  Color(0xFFFF8A2B),
+                  Color(0xFFFFC824),
                 ],
+                reducedMotion: save.reducedMotion,
+                onClose: () => Navigator.of(context).pop(),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
 
               // 7-day calendar grid (days 1..6 in 3x2 + day 7 grand crown banner)
               GridView.count(
@@ -143,19 +129,17 @@ class DailyChestSheet extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: OutlinedButton(
+                      child: PrismJuicyButton(
                         key: const ValueKey<String>('claim_daily_1x_button'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: palette.ink,
-                          side: BorderSide(
-                            color: palette.ink.withValues(alpha: 0.25),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                        style: PrismJuiceStyle.lagoon,
+                        borderRadius: 13,
+                        lipHeight: 3.2,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 11,
+                          horizontal: 8,
                         ),
-                        onPressed: () {
+                        reducedMotion: save.reducedMotion,
+                        onTap: () {
                           Navigator.of(context).pop();
                           onClaimStandard();
                         },
@@ -171,32 +155,40 @@ class DailyChestSheet extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       flex: 2,
-                      child: ElevatedButton.icon(
+                      child: PrismJuicyButton(
                         key: const ValueKey<String>('claim_daily_2x_button'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: palette.prismGold,
-                          foregroundColor: const Color(0xFF1C0E45),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                        style: PrismJuiceStyle.gold,
+                        borderRadius: 13,
+                        lipHeight: 3.4,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 11,
+                          horizontal: 10,
                         ),
-                        onPressed: () {
+                        glow: true,
+                        reducedMotion: save.reducedMotion,
+                        onTap: () {
                           Navigator.of(context).pop();
                           onClaimDoubled();
                         },
-                        icon: const Icon(
-                          Icons.play_circle_filled_rounded,
-                          size: 18,
-                        ),
-                        label: Text(
-                          isTr
-                              ? '2× Al (+${todaySpec.reward.shards * 2}💎)'
-                              : 'Claim 2× (+${todaySpec.reward.shards * 2}💎)',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                          ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            const Icon(
+                              Icons.play_circle_filled_rounded,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              isTr
+                                  ? '2× Al (+${todaySpec.reward.shards * 2}💎)'
+                                  : 'Claim 2× (+${todaySpec.reward.shards * 2}💎)',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -209,10 +201,15 @@ class DailyChestSheet extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: palette.surfaceElevated,
-                    borderRadius: BorderRadius.circular(12),
+                    gradient: LinearGradient(
+                      colors: <Color>[
+                        const Color(0xFF34F5A4).withValues(alpha: 0.2),
+                        const Color(0xFF22E8FF).withValues(alpha: 0.14),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(13),
                     border: Border.all(
-                      color: palette.accent.withValues(alpha: 0.4),
+                      color: const Color(0xFF34F5A4).withValues(alpha: 0.6),
                     ),
                   ),
                   alignment: Alignment.center,
@@ -236,7 +233,7 @@ class DailyChestSheet extends StatelessWidget {
                     : '💎 Shard Workshop (Power-Ups)',
                 style: TextStyle(
                   color: palette.accent,
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -244,8 +241,9 @@ class DailyChestSheet extends StatelessWidget {
               Row(
                 children: <Widget>[
                   Expanded(
-                    child: _shopTile(
+                    child: _juicyShopTile(
                       key: const ValueKey<String>('shop_buy_undo_button'),
+                      style: PrismJuiceStyle.azure,
                       emoji: '↩',
                       title: isTr ? '+1 Geri Al' : '+1 Undo',
                       cost: undoShardCost,
@@ -258,8 +256,9 @@ class DailyChestSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _shopTile(
+                    child: _juicyShopTile(
                       key: const ValueKey<String>('shop_buy_shuffle_button'),
+                      style: PrismJuiceStyle.tangerine,
                       emoji: '🔀',
                       title: isTr ? '+1 Karıştır' : '+1 Shuffle',
                       cost: shuffleShardCost,
@@ -276,8 +275,9 @@ class DailyChestSheet extends StatelessWidget {
               Row(
                 children: <Widget>[
                   Expanded(
-                    child: _shopTile(
+                    child: _juicyShopTile(
                       key: const ValueKey<String>('shop_buy_hint_button'),
+                      style: PrismJuiceStyle.lemon,
                       emoji: '💡',
                       title: isTr ? '+1 Taktik İpucu' : '+1 Tactical Hint',
                       cost: hintShardCost,
@@ -290,8 +290,9 @@ class DailyChestSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _shopTile(
+                    child: _juicyShopTile(
                       key: const ValueKey<String>('shop_buy_nova_button'),
+                      style: PrismJuiceStyle.violet,
                       emoji: '⚡',
                       title: isTr ? '+1 Nova Şarjı' : '+1 Nova Charge',
                       cost: novaShardCost,
@@ -530,51 +531,39 @@ class DailyChestSheet extends StatelessWidget {
     );
   }
 
-  Widget _shopTile({
+  Widget _juicyShopTile({
     required Key key,
+    required PrismJuiceStyle style,
     required String emoji,
     required String title,
     required int cost,
     required bool canAfford,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return PrismJuicyButton(
       key: key,
-      borderRadius: BorderRadius.circular(12),
+      style: style,
+      borderRadius: 14,
+      lipHeight: 3.2,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      enabled: canAfford,
+      reducedMotion: save.reducedMotion,
       onTap: canAfford ? onTap : null,
-      child: Opacity(
-        opacity: canAfford ? 1.0 : 0.45,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          decoration: BoxDecoration(
-            color: palette.surfaceElevated,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: canAfford
-                  ? palette.accent.withValues(alpha: 0.65)
-                  : palette.ink.withValues(alpha: 0.14),
-            ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            '$emoji $title',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
           ),
-          child: Column(
-            children: <Widget>[
-              Text('$emoji $title',
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w900,
-                  )),
-              const SizedBox(height: 3),
-              Text(
-                '💎 $cost',
-                style: TextStyle(
-                  color: palette.accent,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
+          const SizedBox(height: 2),
+          Text(
+            '💎 $cost',
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
           ),
-        ),
+        ],
       ),
     );
   }

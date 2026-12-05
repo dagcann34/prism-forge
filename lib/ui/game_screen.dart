@@ -36,6 +36,7 @@ import '../theme/prism_themes.dart';
 import 'board/prism_board_painter.dart';
 import 'widgets/daily_chest_sheet.dart';
 import 'widgets/how_to_play_sheet.dart';
+import 'widgets/prism_juicy_button.dart';
 import 'widgets/stage_intro_banner.dart';
 import 'widgets/stage_picker_sheet.dart';
 import 'widgets/trophy_hub_sheet.dart';
@@ -1896,7 +1897,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('daily_chest_button'),
-          p: p,
+          style: PrismJuiceStyle.coral,
           icon: Icons.card_giftcard_rounded,
           showBadge: hasDailyChest,
           onTap: _openDailyChest,
@@ -1904,7 +1905,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('trophy_button'),
-          p: p,
+          style: PrismJuiceStyle.gold,
           icon: Icons.emoji_events_rounded,
           showBadge: hasClaimableMission,
           onTap: _openTrophyHub,
@@ -1912,14 +1913,16 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('theme_button'),
-          p: p,
+          style: PrismJuiceStyle.lagoon,
           label: p.name.resolve(_locale),
           onTap: _cycleTheme,
         ),
         const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('sound_button'),
-          p: p,
+          style: _save.soundEnabled
+              ? PrismJuiceStyle.mint
+              : PrismJuiceStyle.crimson,
           icon: _save.soundEnabled
               ? Icons.volume_up_rounded
               : Icons.volume_off_rounded,
@@ -1928,7 +1931,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         const SizedBox(width: 4),
         _headerChip(
           key: const ValueKey<String>('lang_button'),
-          p: p,
+          style: PrismJuiceStyle.violet,
           label: _locale.name.toUpperCase(),
           onTap: _toggleLocale,
         ),
@@ -1938,63 +1941,43 @@ class _PrismGameScreenState extends State<PrismGameScreen>
 
   Widget _headerChip({
     Key? key,
-    required PrismPalette p,
+    required PrismJuiceStyle style,
     String? label,
     IconData? icon,
     bool showBadge = false,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return PrismJuicyButton(
       key: key,
-      borderRadius: BorderRadius.circular(10),
+      style: style,
+      height: 32,
+      borderRadius: 11,
+      lipHeight: 2.8,
+      padding: EdgeInsets.symmetric(horizontal: icon != null ? 7 : 8),
+      showBadge: showBadge,
+      glow: showBadge,
+      reducedMotion: _save.reducedMotion,
       onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 420),
-            curve: Curves.easeOutCubic,
-            height: 33,
-            padding: EdgeInsets.symmetric(horizontal: icon != null ? 7 : 8),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: showBadge
-                    ? p.prismGold
-                    : p.ink.withValues(alpha: 0.14),
-                width: showBadge ? 1.5 : 1.0,
-              ),
+      child: icon != null
+          ? Icon(icon, size: 16.5)
+          : Text(
+              label ?? '',
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
             ),
-            alignment: Alignment.center,
-            child: icon != null
-                ? Icon(icon, size: 16.5, color: p.ink)
-                : Text(
-                    label ?? '',
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-          ),
-          if (showBadge)
-            Positioned(
-              top: -2,
-              right: -2,
-              child: Container(
-                width: 8.5,
-                height: 8.5,
-                decoration: BoxDecoration(
-                  color: p.prismGold,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: p.surface, width: 1.4),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
+  }
+
+  PrismJuiceStyle _modeJuiceStyle(GameMode m) {
+    switch (m) {
+      case GameMode.quest:
+        return PrismJuiceStyle.gold;
+      case GameMode.endless:
+        return PrismJuiceStyle.lagoon;
+      case GameMode.daily:
+        return PrismJuiceStyle.berry;
+      case GameMode.blitz:
+        return PrismJuiceStyle.tangerine;
+    }
   }
 
   Widget _buildModeStrip(PrismPalette p) {
@@ -2002,33 +1985,25 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       children: <Widget>[
         for (final m in GameMode.values) ...<Widget>[
           Expanded(
-            child: InkWell(
+            child: PrismJuicyButton(
               key: ValueKey<String>('mode_${m.name}'),
-              borderRadius: BorderRadius.circular(11),
+              style: _modeJuiceStyle(m),
+              height: 32,
+              borderRadius: 12,
+              lipHeight: 2.8,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              selected: _engine.mode == m,
+              glow: _engine.mode == m,
+              customInk: _engine.mode == m ? null : p.ink,
+              reducedMotion: _save.reducedMotion,
               onTap: () => _startMode(m),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutCubic,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: _engine.mode == m ? p.accent : p.surface,
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: _engine.mode == m
-                        ? p.accent
-                        : p.ink.withValues(alpha: 0.14),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  PrismStrings.modeLabel(m).resolve(_locale),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _engine.mode == m ? p.accentInk : p.ink,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+              child: Text(
+                PrismStrings.modeLabel(m).resolve(_locale),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.2,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
@@ -2275,24 +2250,24 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       ),
       child: Row(
         children: <Widget>[
-          InkWell(
-            key: const ValueKey<String>('context_pill_button'),
-            borderRadius: BorderRadius.circular(8),
-            onTap: opensSheet ? _openStagePicker : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 420),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              constraints: const BoxConstraints(maxWidth: 152),
-              decoration: BoxDecoration(
-                color: p.accent,
-                borderRadius: BorderRadius.circular(8),
-              ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 154),
+            child: PrismJuicyButton(
+              key: const ValueKey<String>('context_pill_button'),
+              style: _engine.isBossStage
+                  ? PrismJuiceStyle.coral
+                  : PrismJuiceStyle.lagoon,
+              borderRadius: 10,
+              lipHeight: 2.4,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
+              enabled: opensSheet,
+              reducedMotion: _save.reducedMotion,
+              onTap: opensSheet ? _openStagePicker : null,
               child: Text(
                 pillText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: p.accentInk,
+                style: const TextStyle(
                   fontSize: 10.6,
                   fontWeight: FontWeight.w900,
                 ),
@@ -2467,85 +2442,70 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           ),
           const SizedBox(width: 6),
           if (canUseBonusNova) ...<Widget>[
-            InkWell(
+            PrismJuicyButton(
               key: const ValueKey<String>('bonus_nova_button'),
-              borderRadius: BorderRadius.circular(10),
+              style: PrismJuiceStyle.mint,
+              height: 33,
+              borderRadius: 11,
+              lipHeight: 2.6,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              reducedMotion: _save.reducedMotion,
               onTap: _handleUseBonusNova,
-              child: Container(
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 7),
-                decoration: BoxDecoration(
-                  color: p.accent.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: p.accent, width: 1.3),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '⚡${_save.bonusNovas}',
-                  style: TextStyle(
-                    color: p.ink,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w900,
-                  ),
+              child: Text(
+                '⚡${_save.bonusNovas}',
+                style: const TextStyle(
+                  fontSize: 10.8,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
             const SizedBox(width: 5),
           ],
           if (canRewardedBoost) ...<Widget>[
-            InkWell(
+            PrismJuicyButton(
               key: const ValueKey<String>('rewarded_energy_button'),
-              borderRadius: BorderRadius.circular(10),
+              style: PrismJuiceStyle.gold,
+              height: 33,
+              borderRadius: 11,
+              lipHeight: 2.6,
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              glow: true,
+              reducedMotion: _save.reducedMotion,
               onTap: () => unawaited(_handleRewardedEnergyBoost()),
-              child: Container(
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 7),
-                decoration: BoxDecoration(
-                  color: p.prismGold.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: p.prismGold, width: 1.4),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(
-                      Icons.play_circle_filled_rounded,
-                      size: 14,
-                      color: p.ink,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.play_circle_filled_rounded, size: 14),
+                  SizedBox(width: 3),
+                  Text(
+                    '+100%',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
                     ),
-                    const SizedBox(width: 3),
-                    Text(
-                      '+100%',
-                      style: TextStyle(
-                        color: p.ink,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: 5),
           ],
           _powerButton(
             key: const ValueKey<String>('rotate_button'),
-            p: p,
+            style: PrismJuiceStyle.violet,
             icon: Icons.rotate_right_rounded,
             label: '${PrismStrings.rotate.resolve(_locale)} 35%',
             enabled: canRotate,
-            highlight: false,
+            glowPulse: false,
             onTap: _handleRotate,
           ),
           const SizedBox(width: 5),
           _powerButton(
             key: const ValueKey<String>('nova_button'),
-            p: p,
+            style: PrismJuiceStyle.plasma,
             icon: Icons.auto_awesome_rounded,
             label: PrismStrings.nova.resolve(_locale),
             enabled: canNova,
-            highlight: _novaMode || canNova,
-            glowPulse: canNova,
+            glowPulse: _novaMode || canNova,
             onTap: () => setState(() {
               _novaMode = !_novaMode;
               _selectedSlot = null;
@@ -2560,61 +2520,37 @@ class _PrismGameScreenState extends State<PrismGameScreen>
 
   Widget _powerButton({
     Key? key,
-    required PrismPalette p,
+    required PrismJuiceStyle style,
     required IconData icon,
     required String label,
     required bool enabled,
-    required bool highlight,
     bool glowPulse = false,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return PrismJuicyButton(
       key: key,
-      borderRadius: BorderRadius.circular(10),
+      style: style,
+      height: 33,
+      borderRadius: 11,
+      lipHeight: 2.8,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      enabled: enabled,
+      glow: glowPulse,
+      reducedMotion: _save.reducedMotion,
       onTap: enabled ? onTap : null,
-      child: Opacity(
-        opacity: enabled ? 1.0 : 0.42,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: highlight ? p.accent : p.surfaceElevated,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: glowPulse
-                  ? p.prismGold
-                  : highlight
-                  ? p.accent
-                  : p.ink.withValues(alpha: 0.16),
-              width: glowPulse ? 1.8 : 1.0,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 14.5),
+          const SizedBox(width: 3.5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.8,
+              fontWeight: FontWeight.w900,
             ),
-            boxShadow: glowPulse
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: p.prismGold.withValues(alpha: 0.48),
-                      blurRadius: 10,
-                      spreadRadius: 1,
-                    ),
-                  ]
-                : null,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 15, color: highlight ? p.accentInk : p.ink),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  color: highlight ? p.accentInk : p.ink,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -2938,120 +2874,121 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                 if (_engine.canRevive) ...<Widget>[
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton.icon(
+                    child: PrismJuicyButton(
                       key: const ValueKey<String>('revive_rewarded_button'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: p.prismGold,
-                        foregroundColor: const Color(0xFF1C0E45),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                      style: PrismJuiceStyle.gold,
+                      borderRadius: 14,
+                      lipHeight: 3.4,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 11,
+                        horizontal: 10,
                       ),
-                      onPressed: () => unawaited(_handleRewardedRevive()),
-                      icon: const Icon(
-                        Icons.play_circle_filled_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _engine.isOutOfMoves
-                            ? (_locale == AppLocale.tr
-                                  ? 'Son Nefes: +8 Hamle & 3×3 Kurtar (Ödüllü)'
-                                  : 'Rescue Revive: +8 Moves & 3×3 (Rewarded)')
-                            : (_locale == AppLocale.tr
-                                  ? 'Son Nefes: 3×3 Kurtar (Ödüllü)'
-                                  : 'Rescue Revive: Clear 3×3 (Rewarded)'),
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w900,
-                        ),
+                      glow: true,
+                      reducedMotion: _save.reducedMotion,
+                      onTap: () => unawaited(_handleRewardedRevive()),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Icon(Icons.play_circle_filled_rounded, size: 18),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              _engine.isOutOfMoves
+                                  ? (_locale == AppLocale.tr
+                                        ? 'Son Nefes: +8 Hamle & 3×3 (Ödüllü)'
+                                        : 'Rescue Revive: +8 Moves & 3×3')
+                                  : (_locale == AppLocale.tr
+                                        ? 'Son Nefes: 3×3 Kurtar (Ödüllü)'
+                                        : 'Rescue Revive: Clear 3×3'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 9),
                 ],
                 SizedBox(
                   width: double.infinity,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      gradient: nextPalette != null
-                          ? LinearGradient(
-                              colors: nextPalette.backgroundGradient,
-                            )
-                          : null,
-                      color: nextPalette == null ? p.accent : null,
-                      border: nextPalette != null
-                          ? Border.all(
-                              color: nextPalette.boardBorderGlow,
-                              width: 1.5,
-                            )
-                          : null,
+                  child: PrismJuicyButton(
+                    key: const ValueKey<String>('overlay_action_button'),
+                    style: PrismJuiceStyle.mint,
+                    borderRadius: 14,
+                    lipHeight: 3.6,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 10,
                     ),
-                    child: ElevatedButton(
-                      key: const ValueKey<String>('overlay_action_button'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        foregroundColor: nextPalette != null
-                            ? (nextPalette.brightness == Brightness.dark
-                                  ? Colors.white
-                                  : nextPalette.ink)
-                            : p.accentInk,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                          horizontal: 10,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () async {
-                        await _runWithMutedAudio(
-                          () => widget.adService.maybeShowInterstitial(),
+                    glow: true,
+                    reducedMotion: _save.reducedMotion,
+                    customGradient: nextPalette?.backgroundGradient,
+                    customInk: nextPalette != null
+                        ? (nextPalette.brightness == Brightness.dark
+                              ? Colors.white
+                              : nextPalette.ink)
+                        : null,
+                    onTap: () => unawaited(() async {
+                      await _runWithMutedAudio(
+                        () => widget.adService.maybeShowInterstitial(),
+                      );
+                      if (!mounted) return;
+                      if (hasNextQuestStage) {
+                        _startMode(
+                          GameMode.quest,
+                          stage: _engine.questStageNumber + 1,
                         );
-                        if (!mounted) return;
-                        if (hasNextQuestStage) {
-                          _startMode(
-                            GameMode.quest,
-                            stage: _engine.questStageNumber + 1,
-                          );
-                        } else {
-                          _startMode(_engine.mode);
-                        }
-                      },
-                      child: Text(
-                        actionLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w900,
-                        ),
+                      } else {
+                        _startMode(_engine.mode);
+                      }
+                    }()),
+                    child: Text(
+                      actionLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.8,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 9),
                 SizedBox(
                   width: double.infinity,
-                  child: TextButton.icon(
+                  child: PrismJuicyButton(
                     key: const ValueKey<String>('share_score_button'),
-                    onPressed: () => unawaited(_handleShareResult()),
-                    icon: Icon(
-                      Icons.ios_share_rounded,
-                      size: 15,
-                      color: p.accent,
+                    style: PrismJuiceStyle.lagoon,
+                    borderRadius: 13,
+                    lipHeight: 2.8,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 9,
+                      horizontal: 10,
                     ),
-                    label: Text(
-                      _locale == AppLocale.tr
-                          ? 'Skor Kartını Paylaş'
-                          : 'Share Score Card',
-                      style: TextStyle(
-                        color: p.accent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    reducedMotion: _save.reducedMotion,
+                    onTap: () => unawaited(_handleShareResult()),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Icon(Icons.ios_share_rounded, size: 15),
+                        const SizedBox(width: 6),
+                        Text(
+                          _locale == AppLocale.tr
+                              ? 'Skor Kartını Paylaş'
+                              : 'Share Score Card',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -3422,154 +3359,90 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         ),
         if (showInstantTemper) ...<Widget>[
           const SizedBox(width: 4),
-          InkWell(
+          PrismJuicyButton(
             key: const ValueKey<String>('rewarded_temper_button'),
-            borderRadius: BorderRadius.circular(10),
+            style: PrismJuiceStyle.gold,
+            borderRadius: 10,
+            lipHeight: 2.5,
+            padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 5.5),
+            glow: true,
+            reducedMotion: _save.reducedMotion,
             onTap: () => unawaited(_handleRewardedInstantTemper()),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-              decoration: BoxDecoration(
-                color: p.prismGold.withValues(alpha: 0.24),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: p.prismGold, width: 1.4),
-              ),
-              child: Text(
-                _locale == AppLocale.tr ? '🎬Örs' : '🎬Wild',
-                style: TextStyle(
-                  color: p.ink,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+            child: Text(
+              _locale == AppLocale.tr ? '🎬Örs' : '🎬Wild',
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
             ),
           ),
         ],
         const SizedBox(width: 4),
-        InkWell(
+        PrismJuicyButton(
           key: const ValueKey<String>('undo_button'),
-          borderRadius: BorderRadius.circular(10),
+          style: PrismJuiceStyle.azure,
+          borderRadius: 10,
+          lipHeight: 2.6,
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
+          enabled: canUndo,
+          reducedMotion: _save.reducedMotion,
           onTap: canUndo ? () => unawaited(_handleUndo()) : null,
-          child: Opacity(
-            opacity: canUndo ? 1.0 : 0.42,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 6),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: p.ink.withValues(alpha: 0.16)),
-              ),
-              child: Text(
-                undoLabel,
-                style: TextStyle(
-                  color: p.ink,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
+          child: Text(
+            undoLabel,
+            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
           ),
         ),
         const SizedBox(width: 4),
-        InkWell(
+        PrismJuicyButton(
           key: const ValueKey<String>('shuffle_button'),
-          borderRadius: BorderRadius.circular(10),
+          style: PrismJuiceStyle.tangerine,
+          borderRadius: 10,
+          lipHeight: 2.6,
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
+          enabled: canAct,
+          reducedMotion: _save.reducedMotion,
           onTap: canAct ? () => unawaited(_handleShuffle()) : null,
-          child: Opacity(
-            opacity: canAct ? 1.0 : 0.42,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 6),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: p.ink.withValues(alpha: 0.16)),
-              ),
-              child: Text(
-                shuffleLabel,
-                style: TextStyle(
-                  color: p.ink,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
+          child: Text(
+            shuffleLabel,
+            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
           ),
         ),
         const SizedBox(width: 4),
-        InkWell(
+        PrismJuicyButton(
           key: const ValueKey<String>('hint_button'),
-          borderRadius: BorderRadius.circular(10),
+          style: PrismJuiceStyle.lemon,
+          borderRadius: 10,
+          lipHeight: 2.6,
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5.5),
+          enabled: canAct,
+          glow: _activeHint != null,
+          reducedMotion: _save.reducedMotion,
           onTap: canAct ? () => unawaited(_handleTacticalHint()) : null,
-          child: Opacity(
-            opacity: canAct ? 1.0 : 0.45,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 6),
-              decoration: BoxDecoration(
-                color: _activeHint != null
-                    ? p.prismGold.withValues(alpha: 0.28)
-                    : p.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: _activeHint != null
-                      ? p.prismGold
-                      : p.prismGold.withValues(alpha: 0.65),
-                  width: 1.3,
-                ),
-              ),
-              child: Text(
-                hintLabel,
-                style: TextStyle(
-                  color: p.ink,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
+          child: Text(
+            hintLabel,
+            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
           ),
         ),
         const SizedBox(width: 4),
-        InkWell(
+        PrismJuicyButton(
           key: const ValueKey<String>('how_to_play_button'),
-          borderRadius: BorderRadius.circular(10),
+          style: PrismJuiceStyle.berry,
+          borderRadius: 10,
+          lipHeight: 2.6,
+          padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 5),
+          reducedMotion: _save.reducedMotion,
           onTap: _openHowToPlay,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 420),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5.5),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: p.ink.withValues(alpha: 0.14)),
-            ),
-            child: Icon(
-              Icons.help_outline_rounded,
-              size: 14.5,
-              color: p.ink,
-            ),
-          ),
+          child: const Icon(Icons.help_outline_rounded, size: 15),
         ),
         const SizedBox(width: 4),
-        InkWell(
+        PrismJuicyButton(
           key: const ValueKey<String>('restart_button'),
-          borderRadius: BorderRadius.circular(10),
+          style: PrismJuiceStyle.crimson,
+          borderRadius: 10,
+          lipHeight: 2.6,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5.5),
+          reducedMotion: _save.reducedMotion,
           onTap: () => _startMode(_engine.mode),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 420),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: p.ink.withValues(alpha: 0.14)),
-            ),
-            child: Text(
-              PrismStrings.restart.resolve(_locale),
-              style: TextStyle(
-                color: p.ink,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+          child: Text(
+            PrismStrings.restart.resolve(_locale),
+            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900),
           ),
         ),
       ],

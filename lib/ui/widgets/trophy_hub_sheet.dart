@@ -13,6 +13,7 @@ import '../../engine/models.dart';
 import '../../services/achievements_service.dart';
 import '../../storage/prism_storage.dart';
 import '../../theme/prism_themes.dart';
+import 'prism_juicy_button.dart';
 
 class TrophyHubSheet extends StatelessWidget {
   const TrophyHubSheet({
@@ -72,8 +73,11 @@ class TrophyHubSheet extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: palette.ink.withValues(alpha: 0.16)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border.all(
+          color: const Color(0xFFFFC107).withValues(alpha: 0.55),
+          width: 1.6,
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -85,53 +89,49 @@ class TrophyHubSheet extends StatelessWidget {
             children: <Widget>[
               Center(
                 child: Container(
-                  width: 40,
-                  height: 4,
+                  width: 44,
+                  height: 4.5,
                   decoration: BoxDecoration(
-                    color: palette.mutedInk.withValues(alpha: 0.4),
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFFFFE548), Color(0xFFFF4FC3)],
+                    ),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      isTr
-                          ? 'Kupa Vitrini ($unlockedCount/$totalCount)'
-                          : 'Trophy Vault ($unlockedCount/$totalCount)',
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  if (privacyOptionsRequired && onTapPrivacyOptions != null)
-                    TextButton.icon(
-                      key: const ValueKey<String>('privacy_options_button'),
-                      onPressed: onTapPrivacyOptions,
-                      icon: Icon(
-                        Icons.privacy_tip_outlined,
-                        size: 16,
-                        color: palette.accent,
-                      ),
-                      label: Text(
-                        isTr ? 'Reklam Gizliliği' : 'Ad Privacy',
-                        style: TextStyle(
-                          color: palette.accent,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: palette.mutedInk),
-                  ),
+              PrismMenuHeaderRibbon(
+                title: isTr
+                    ? '🏆 Kupa Vitrini ($unlockedCount/$totalCount)'
+                    : '🏆 Trophy Vault ($unlockedCount/$totalCount)',
+                gradient: const <Color>[
+                  Color(0xFFFF9E00),
+                  Color(0xFFFF4F9A),
+                  Color(0xFF7C3AED),
                 ],
+                reducedMotion: save.reducedMotion,
+                trailing: privacyOptionsRequired && onTapPrivacyOptions != null
+                    ? PrismJuicyButton(
+                        key: const ValueKey<String>('privacy_options_button'),
+                        style: PrismJuiceStyle.lagoon,
+                        height: 30,
+                        borderRadius: 10,
+                        lipHeight: 2.2,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        reducedMotion: save.reducedMotion,
+                        onTap: onTapPrivacyOptions,
+                        child: Text(
+                          isTr ? 'Gizlilik' : 'Privacy',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      )
+                    : null,
+                onClose: () => Navigator.of(context).pop(),
               ),
+              const SizedBox(height: 10),
 
               Flexible(
                 child: SingleChildScrollView(
@@ -204,26 +204,23 @@ class TrophyHubSheet extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            ElevatedButton(
-                              key: const ValueKey<String>('connect_games_button'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: palette.accent,
-                                foregroundColor: palette.accentInk,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                minimumSize: Size.zero,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
+                            PrismJuicyButton(
+                              key: const ValueKey<String>(
+                                'connect_games_button',
                               ),
-                              onPressed: gamesConnected
-                                  ? null
-                                  : onTapConnectGames,
+                              style: PrismJuiceStyle.mint,
+                              borderRadius: 11,
+                              lipHeight: 2.6,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 7,
+                              ),
+                              enabled: !gamesConnected,
+                              reducedMotion: save.reducedMotion,
+                              onTap: gamesConnected ? null : onTapConnectGames,
                               child: Text(
                                 gamesConnected
-                                    ? (isTr ? 'Bağlı' : 'Synced')
+                                    ? (isTr ? 'Bağlı ✓' : 'Synced ✓')
                                     : (isTr ? 'Bağla' : 'Sync'),
                                 style: const TextStyle(
                                   fontSize: 11,
@@ -532,38 +529,27 @@ class TrophyHubSheet extends StatelessWidget {
     required IconData icon,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return PrismJuicyButton(
       key: key,
-      borderRadius: BorderRadius.circular(11),
+      style: active ? PrismJuiceStyle.mint : PrismJuiceStyle.violet,
+      borderRadius: 12,
+      lipHeight: 2.6,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      selected: active,
+      customInk: active ? null : palette.ink,
+      reducedMotion: save.reducedMotion,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: active
-              ? palette.accent.withValues(alpha: 0.18)
-              : palette.surfaceElevated,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: active
-                ? palette.accent
-                : palette.ink.withValues(alpha: 0.14),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 15),
+          const SizedBox(width: 6),
+          Text(
+            '$label: ${active ? 'ON' : 'OFF'}',
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
           ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(icon, size: 15, color: active ? palette.accent : palette.mutedInk),
-            const SizedBox(width: 6),
-            Text(
-              '$label: ${active ? 'ON' : 'OFF'}',
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -884,22 +870,17 @@ class TrophyHubSheet extends StatelessWidget {
             children: <Widget>[
               if (onCopyTransferCode != null)
                 Expanded(
-                  child: OutlinedButton(
+                  child: PrismJuicyButton(
                     key: const ValueKey<String>('copy_transfer_code_button'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: palette.ink,
-                      side: BorderSide(
-                        color: palette.accent.withValues(alpha: 0.65),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 7,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                    style: PrismJuiceStyle.lagoon,
+                    borderRadius: 11,
+                    lipHeight: 2.6,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
                     ),
-                    onPressed: () {
+                    reducedMotion: save.reducedMotion,
+                    onTap: () {
                       onCopyTransferCode!();
                       Navigator.of(context).pop();
                     },
@@ -918,22 +899,17 @@ class TrophyHubSheet extends StatelessWidget {
                 const SizedBox(width: 6),
               if (onRestoreTransferCode != null)
                 Expanded(
-                  child: OutlinedButton(
+                  child: PrismJuicyButton(
                     key: const ValueKey<String>('restore_transfer_code_button'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: palette.ink,
-                      side: BorderSide(
-                        color: palette.ink.withValues(alpha: 0.28),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 7,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                    style: PrismJuiceStyle.violet,
+                    borderRadius: 11,
+                    lipHeight: 2.6,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
                     ),
-                    onPressed: () => _showRestoreCodeDialog(context, isTr),
+                    reducedMotion: save.reducedMotion,
+                    onTap: () => _showRestoreCodeDialog(context, isTr),
                     child: Text(
                       isTr ? '📥 Koddan Yükle' : '📥 Restore',
                       maxLines: 1,
@@ -947,21 +923,17 @@ class TrophyHubSheet extends StatelessWidget {
                 ),
               if (onSyncCloud != null) ...<Widget>[
                 const SizedBox(width: 6),
-                ElevatedButton(
+                PrismJuicyButton(
                   key: const ValueKey<String>('cloud_sync_button'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: palette.accent,
-                    foregroundColor: palette.accentInk,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    minimumSize: Size.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                  style: PrismJuiceStyle.mint,
+                  borderRadius: 11,
+                  lipHeight: 2.6,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7.5,
                   ),
-                  onPressed: () {
+                  reducedMotion: save.reducedMotion,
+                  onTap: () {
                     onSyncCloud!();
                     Navigator.of(context).pop();
                   },

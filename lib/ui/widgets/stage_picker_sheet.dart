@@ -16,6 +16,7 @@ import '../../engine/models.dart';
 import '../../engine/quest_stages.dart';
 import '../../l10n/prism_strings.dart';
 import '../../theme/prism_themes.dart';
+import 'prism_juicy_button.dart';
 
 class StagePickerSheet extends StatefulWidget {
   const StagePickerSheet({
@@ -68,8 +69,11 @@ class _StagePickerSheetState extends State<StagePickerSheet> {
       ),
       decoration: BoxDecoration(
         color: p.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: p.ink.withValues(alpha: 0.14)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border.all(
+          color: const Color(0xFF22E8FF).withValues(alpha: 0.55),
+          width: 1.6,
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -81,85 +85,52 @@ class _StagePickerSheetState extends State<StagePickerSheet> {
             children: <Widget>[
               Center(
                 child: Container(
-                  width: 40,
-                  height: 4,
+                  width: 44,
+                  height: 4.5,
                   decoration: BoxDecoration(
-                    color: p.mutedInk.withValues(alpha: 0.4),
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFF22E8FF), Color(0xFFFF5C9F)],
+                    ),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          PrismStrings.questDrawerTitle.resolve(locale),
-                          style: TextStyle(
-                            color: p.ink,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        Text(
-                          '★ $totalStars / ${QuestStageCatalog.totalStages * 3}',
-                          style: TextStyle(
-                            color: p.prismGold,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  InkWell(
-                    key: const ValueKey<String>('auto_theme_toggle'),
-                    borderRadius: BorderRadius.circular(99),
-                    onTap: () {
-                      widget.onToggleAutoTheme();
-                      Navigator.of(context).pop();
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: widget.autoStageTheme
-                            ? p.accent
-                            : p.surfaceElevated,
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(
-                          color: widget.autoStageTheme
-                              ? p.accent
-                              : p.ink.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: Text(
-                        (widget.autoStageTheme
-                                ? PrismStrings.autoThemeOn
-                                : PrismStrings.autoThemeOff)
-                            .resolve(locale),
-                        style: TextStyle(
-                          color: widget.autoStageTheme ? p.accentInk : p.ink,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: p.mutedInk),
-                  ),
+              PrismMenuHeaderRibbon(
+                title: PrismStrings.questDrawerTitle.resolve(locale),
+                subtitle: '★ $totalStars / ${QuestStageCatalog.totalStages * 3}',
+                gradient: const <Color>[
+                  Color(0xFF00C9FF),
+                  Color(0xFF635BFF),
+                  Color(0xFFFF4F9A),
                 ],
+                trailing: PrismJuicyButton(
+                  key: const ValueKey<String>('auto_theme_toggle'),
+                  style: widget.autoStageTheme
+                      ? PrismJuiceStyle.mint
+                      : PrismJuiceStyle.violet,
+                  height: 30,
+                  borderRadius: 99,
+                  lipHeight: 2.2,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  onTap: () {
+                    widget.onToggleAutoTheme();
+                    Navigator.of(context).pop();
+                  },
+                  child: Text(
+                    (widget.autoStageTheme
+                            ? PrismStrings.autoThemeOn
+                            : PrismStrings.autoThemeOff)
+                        .resolve(locale),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                onClose: () => Navigator.of(context).pop(),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Text(
                 PrismStrings.themeGalleryLabel.resolve(locale),
                 style: TextStyle(
@@ -222,9 +193,10 @@ class _StagePickerSheetState extends State<StagePickerSheet> {
 
               // 10 Grand Realm chapter selector (1-100 .. 901-1000)
               SizedBox(
-                height: 32,
+                height: 36,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(bottom: 4),
                   itemCount: QuestStageCatalog.totalChapters,
                   separatorBuilder: (context, index) =>
                       const SizedBox(width: 6),
@@ -234,29 +206,34 @@ class _StagePickerSheetState extends State<StagePickerSheet> {
                         index * QuestStageCatalog.stagesPerChapter + 1;
                     final end = start + QuestStageCatalog.stagesPerChapter - 1;
                     final isSel = ch == _selectedChapter;
-                    return InkWell(
+                    const realmStyles = <PrismJuiceStyle>[
+                      PrismJuiceStyle.gold,
+                      PrismJuiceStyle.lagoon,
+                      PrismJuiceStyle.coral,
+                      PrismJuiceStyle.mint,
+                      PrismJuiceStyle.violet,
+                      PrismJuiceStyle.tangerine,
+                      PrismJuiceStyle.azure,
+                      PrismJuiceStyle.berry,
+                      PrismJuiceStyle.lemon,
+                      PrismJuiceStyle.crimson,
+                    ];
+                    return PrismJuicyButton(
                       key: ValueKey<String>('realm_tab_$ch'),
-                      borderRadius: BorderRadius.circular(10),
+                      style: realmStyles[index % realmStyles.length],
+                      height: 30,
+                      borderRadius: 11,
+                      lipHeight: 2.5,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      selected: isSel,
+                      glow: isSel,
+                      customInk: isSel ? null : p.ink,
                       onTap: () => setState(() => _selectedChapter = ch),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: isSel ? p.accent : p.surfaceElevated,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isSel
-                                ? p.accent
-                                : p.ink.withValues(alpha: 0.16),
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '$start–$end',
-                          style: TextStyle(
-                            color: isSel ? p.accentInk : p.ink,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                          ),
+                      child: Text(
+                        '$start–$end',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     );
