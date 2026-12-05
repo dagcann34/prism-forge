@@ -264,7 +264,50 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       }
     }
     _syncBlitzTimer();
+    widget.audio.prewarmCoreCues();
     unawaited(_syncBackendOnBoot());
+  }
+
+  void _applyGamesProfile(GamesAccountProfile profile) {
+    if (!profile.connected) return;
+    final prefix = profile.isAppleGameCenter
+        ? 'gc_'
+        : (profile.isGooglePlayGames ? 'gpg_' : 'pf_');
+    final nextId = profile.playerId.isNotEmpty
+        ? '$prefix${profile.playerId}'
+        : _save.playerId;
+    final nextName = profile.displayName.isNotEmpty
+        ? profile.displayName
+        : _save.playerName;
+    if (nextId == _save.playerId && nextName == _save.playerName) return;
+    setState(() {
+      _save = _save.copyWith(playerId: nextId, playerName: nextName);
+      _leagueStandings = WeeklyLeagueCatalog.buildStandings(
+        weekKey: _currentWeekKey,
+        playerId: _save.playerId,
+        playerName: _save.playerName,
+        playerPoints: _save.weeklyLeaguePoints,
+      );
+    });
+    unawaited(widget.storage.save(_save));
+  }
+
+  Future<bool> _handleGamesSignIn() async {
+    final ok = await widget.gamesService.signInOptional();
+    if (!mounted) return false;
+    if (ok) {
+      _applyGamesProfile(widget.gamesService.profile);
+      widget.audio.playCue(PrismSoundCue.achievementUnlock);
+      final name = widget.gamesService.displayName.isNotEmpty
+          ? widget.gamesService.displayName
+          : widget.gamesService.platformServiceName;
+      _showBanner(
+        _locale == AppLocale.tr ? '✓ $name BAĞLANDI!' : '✓ $name CONNECTED!',
+        _palette.prismGold,
+      );
+    }
+    setState(() {});
+    return ok;
   }
 
   void _enterGameFromSplash() {
@@ -283,6 +326,11 @@ class _PrismGameScreenState extends State<PrismGameScreen>
   }
 
   Future<void> _syncBackendOnBoot() async {
+    final silentProfile = await widget.gamesService.trySilentSignIn();
+    if (!mounted) return;
+    if (silentProfile.connected) {
+      _applyGamesProfile(silentProfile);
+    }
     final cfg = await _backend.fetchLiveOpsConfig();
     final standings = await _backend.syncWeeklyLeaderboard(
       weekKey: _currentWeekKey,
@@ -569,9 +617,21 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     if (_engine.mode == GameMode.endless &&
         _engine.score > updated.bestEndlessScore) {
       updated = updated.copyWith(bestEndlessScore: _engine.score);
+      unawaited(
+        widget.gamesService.submitScore(
+          leaderboardId: 'prism_forge_endless',
+          score: _engine.score,
+        ),
+      );
     } else if (_engine.mode == GameMode.blitz &&
         _engine.score > updated.bestBlitzScore) {
       updated = updated.copyWith(bestBlitzScore: _engine.score);
+      unawaited(
+        widget.gamesService.submitScore(
+          leaderboardId: 'prism_forge_blitz',
+          score: _engine.score,
+        ),
+      );
     } else if (_engine.mode == GameMode.quest && _engine.isVictory) {
       final stars = _engine.computeQuestStars();
       final nextMap = Map<int, int>.from(updated.questStarsByStage);
@@ -580,6 +640,12 @@ class _PrismGameScreenState extends State<PrismGameScreen>
       updated = updated.copyWith(
         questStarsByStage: nextMap,
         currentQuestStage: _engine.questStageNumber,
+      );
+      unawaited(
+        widget.gamesService.submitScore(
+          leaderboardId: 'prism_forge_quest',
+          score: nextMap.length,
+        ),
       );
     } else if (_engine.mode == GameMode.daily && _engine.isVictory) {
       final nextDates = Set<String>.from(updated.solvedDailyDates)
@@ -1037,31 +1103,53 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         context: context,
         backgroundColor: Colors.transparent,
         isScrollControlled: true,
-        builder: (context) => TrophyHubSheet(
-          palette: _palette,
-          locale: _locale,
-          save: _save,
-          gamesConnected: widget.gamesService.isConnected,
-          onTapConnectGames: () async {
-            await widget.gamesService.signInOptional();
-            if (mounted) setState(() {});
-          },
-          todayMissions: _todayMissions,
-          onClaimMission: _claimDailyMission,
-          onToggleHaptics: _toggleHaptics,
-          onToggleReducedMotion: _toggleReducedMotion,
-          privacyOptionsRequired: widget.adService.isPrivacyOptionsRequired,
-          onTapPrivacyOptions: () =>
-              unawaited(widget.adService.showPrivacyOptionsForm()),
-          liveOps: _liveOps,
-          leagueWeekKey: _currentWeekKey,
-          leagueStandings: _leagueStandings,
-          canClaimWeeklyReward: _canClaimWeeklyReward,
-          onClaimWeeklyReward: _handleClaimWeeklyReward,
-          onCopyTransferCode: () => unawaited(_handleCopyTransferCode()),
-          onRestoreTransferCode: _handleRestoreTransferCode,
-          onSyncCloud: () => unawaited(_handleCloudSync()),
-          hasRemoteBackend: _backend.hasCustomApiBackend,
+        builder: (sheetCtx) => StatefulBuilder(
+          builder: (sheetCtx, setSheetState) => TrophyHubSheet(
+            palette: _palette,
+            locale: _locale,
+            save: _save,
+            gamesConnected: widget.gamesService.isConnected,
+            gamesDisplayName: widget.gamesService.displayName,
+            gamesServiceName: widget.gamesService.platformServiceName,
+            onTapConnectGames: () => unawaited(() async {
+              await _handleGamesSignIn();
+              if (sheetCtx.mounted) setSheetState(() {});
+            }()),
+            todayMissions: _todayMissions,
+            onClaimMission: (m) {
+              _claimDailyMission(m);
+              if (sheetCtx.mounted) setSheetState(() {});
+            },
+            onToggleHaptics: () {
+              _toggleHaptics();
+              if (sheetCtx.mounted) setSheetState(() {});
+            },
+            onToggleReducedMotion: () {
+              _toggleReducedMotion();
+              if (sheetCtx.mounted) setSheetState(() {});
+            },
+            privacyOptionsRequired: widget.adService.isPrivacyOptionsRequired,
+            onTapPrivacyOptions: () =>
+                unawaited(widget.adService.showPrivacyOptionsForm()),
+            liveOps: _liveOps,
+            leagueWeekKey: _currentWeekKey,
+            leagueStandings: _leagueStandings,
+            canClaimWeeklyReward: _canClaimWeeklyReward,
+            onClaimWeeklyReward: () {
+              _handleClaimWeeklyReward();
+              if (sheetCtx.mounted) setSheetState(() {});
+            },
+            onCopyTransferCode: () => unawaited(_handleCopyTransferCode()),
+            onRestoreTransferCode: (code) {
+              _handleRestoreTransferCode(code);
+              if (sheetCtx.mounted) setSheetState(() {});
+            },
+            onSyncCloud: () => unawaited(() async {
+              await _handleCloudSync();
+              if (sheetCtx.mounted) setSheetState(() {});
+            }()),
+            hasRemoteBackend: _backend.hasCustomApiBackend,
+          ),
         ),
       ),
     );
@@ -1751,6 +1839,10 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                 hasResumableRun: _engine.hasResumableProgress,
                 currentStage: _engine.questStageNumber,
                 reducedMotion: _save.reducedMotion,
+                gamesConnected: widget.gamesService.isConnected,
+                gamesDisplayName: widget.gamesService.displayName,
+                gamesServiceName: widget.gamesService.platformServiceName,
+                onTapSignInGames: () => unawaited(_handleGamesSignIn()),
                 onPlay: _enterGameFromSplash,
                 onHowToPlay: _openHowToPlay,
                 onToggleLocale: _toggleLocale,

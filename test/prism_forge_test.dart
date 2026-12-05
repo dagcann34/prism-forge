@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_forge/audio/prism_audio.dart';
 import 'package:prism_forge/engine/block_skins.dart';
@@ -269,6 +270,64 @@ void main() {
         find.byKey(const ValueKey<String>('boss_ability_badge')),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'authenticates with user own Apple Game Center / Google Play Games identity from Launch Splash',
+    (tester) async {
+      const channel = MethodChannel('com.prismforge/games_test');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'getProfile') {
+              return <String, Object>{
+                'connected': false,
+                'provider': 'google_play_games',
+              };
+            }
+            if (call.method == 'signIn') {
+              return <String, Object>{
+                'connected': true,
+                'playerId': 'player_42',
+                'displayName': 'DagcanPro',
+                'provider': 'google_play_games',
+              };
+            }
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final gamesService = PlatformGamesService(channel: channel);
+      await tester.pumpWidget(
+        PrismForgeApp(
+          storage: MemoryPrismStorage(
+            const PrismSaveData(reducedMotion: true),
+          ),
+          audio: PrismAudio(),
+          adService: MockAdService(),
+          gamesService: gamesService,
+          backendService: MockPrismBackendService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap optional native identity sign-in pill on Launch Splash
+      expect(
+        find.byKey(const ValueKey<String>('splash_games_signin_button')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('splash_games_signin_button')),
+      );
+      await tester.pumpAndSettle();
+
+      // Verifies player's own real display name is linked & displayed!
+      expect(gamesService.isConnected, isTrue);
+      expect(gamesService.displayName, 'DagcanPro');
+      expect(find.text('DagcanPro'), findsOneWidget);
     },
   );
 }

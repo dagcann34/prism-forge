@@ -1,4 +1,8 @@
 /// Offline audio + tactile HapticFeedback coordinator for PRISM FORGE.
+///
+/// Hardened for 60fps stutter-free mobile gameplay:
+/// - Caches both static cues and dynamic clear-chord PCM buffers (bounded LRU)
+/// - Guards all haptic & platform channel calls against hardware/OS exceptions
 library;
 
 import 'dart:async';
@@ -11,11 +15,40 @@ class PrismAudio {
   PrismAudio({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('com.prismforge/audio');
 
+  static const int _maxChordCache = 36;
+
   final MethodChannel _channel;
   final Map<PrismSoundCue, Uint8List> _cueCache = <PrismSoundCue, Uint8List>{};
+  final Map<int, Uint8List> _chordCache = <int, Uint8List>{};
 
   bool soundEnabled = true;
   bool hapticsEnabled = true;
+
+  /// Pre-synthesizes common tap cues off the critical drag path.
+  void prewarmCoreCues() {
+    if (!soundEnabled) return;
+    for (final cue in const <PrismSoundCue>[
+      PrismSoundCue.pickup,
+      PrismSoundCue.place,
+      PrismSoundCue.rotate,
+      PrismSoundCue.hold,
+    ]) {
+      _cueCache.putIfAbsent(cue, () => PrismSynth.synthesizeCue(cue));
+    }
+  }
+
+  void _safeHaptic(Future<void> Function() action) {
+    if (!hapticsEnabled) return;
+    unawaited(
+      Future<void>(() async {
+        try {
+          await action();
+        } catch (_) {
+          // Ignore devices without a vibration motor or restricted haptics.
+        }
+      }),
+    );
+  }
 
   void playCue(PrismSoundCue cue) {
     if (hapticsEnabled) {
@@ -23,10 +56,10 @@ class PrismAudio {
         case PrismSoundCue.pickup:
         case PrismSoundCue.rotate:
         case PrismSoundCue.hold:
-          unawaited(HapticFeedback.selectionClick());
+          _safeHaptic(HapticFeedback.selectionClick);
         case PrismSoundCue.place:
         case PrismSoundCue.frostCrack:
-          unawaited(HapticFeedback.lightImpact());
+          _safeHaptic(HapticFeedback.lightImpact);
         case PrismSoundCue.lockBreak:
         case PrismSoundCue.prismBlast:
         case PrismSoundCue.prismTempered:
@@ -35,9 +68,9 @@ class PrismAudio {
         case PrismSoundCue.nova:
         case PrismSoundCue.stageClear:
         case PrismSoundCue.allClear:
-          unawaited(HapticFeedback.heavyImpact());
+          _safeHaptic(HapticFeedback.heavyImpact);
         case PrismSoundCue.fail:
-          unawaited(HapticFeedback.vibrate());
+          _safeHaptic(HapticFeedback.vibrate);
       }
     }
     if (!soundEnabled) return;
@@ -51,18 +84,28 @@ class PrismAudio {
     required bool resonance,
   }) {
     if (hapticsEnabled) {
-      unawaited(
+      _safeHaptic(
         (lines >= 2 || resonance)
-            ? HapticFeedback.heavyImpact()
-            : HapticFeedback.mediumImpact(),
+            ? HapticFeedback.heavyImpact
+            : HapticFeedback.mediumImpact,
       );
     }
     if (!soundEnabled) return;
-    final pcm = PrismSynth.synthesizeClearChord(
-      streak: streak,
-      lines: lines,
-      resonance: resonance,
-    );
+    final s = streak.clamp(1, 10);
+    final l = lines.clamp(1, 6);
+    final key = (s << 4) | (l << 1) | (resonance ? 1 : 0);
+    var pcm = _chordCache[key];
+    if (pcm == null) {
+      if (_chordCache.length >= _maxChordCache) {
+        _chordCache.remove(_chordCache.keys.first);
+      }
+      pcm = PrismSynth.synthesizeClearChord(
+        streak: s,
+        lines: l,
+        resonance: resonance,
+      );
+      _chordCache[key] = pcm;
+    }
     unawaited(_dispatchPcm(pcm));
   }
 
@@ -76,6 +119,8 @@ class PrismAudio {
       // Safe no-op in widget tests or headless environments.
     } on PlatformException {
       // Never interrupt gameplay if hardware audio is unavailable.
+    } catch (_) {
+      // Defensive catch-all so audio never interrupts a move.
     }
   }
 }

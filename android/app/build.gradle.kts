@@ -36,6 +36,12 @@ android {
             ?: System.getenv("ADMOB_ANDROID_APP_ID")?.takeIf { it.isNotBlank() }
             ?: "ca-app-pub-3940256099942544~3347511713"
         manifestPlaceholders["admobAppId"] = admobAppId
+
+        val playGamesAppId = (project.findProperty("PLAY_GAMES_APP_ID") as String?)
+            ?.takeIf { it.isNotBlank() }
+            ?: System.getenv("PLAY_GAMES_APP_ID")?.takeIf { it.isNotBlank() }
+            ?: "000000000000"
+        resValue("string", "game_services_project_id", playGamesAppId)
     }
 
     signingConfigs {
@@ -69,6 +75,10 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
+}
+
+dependencies {
+    implementation("com.google.android.gms:play-services-games-v2:20.1.2")
 }
 
 kotlin {

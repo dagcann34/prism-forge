@@ -23,6 +23,8 @@ class TrophyHubSheet extends StatelessWidget {
     required this.save,
     required this.gamesConnected,
     required this.onTapConnectGames,
+    this.gamesDisplayName = '',
+    this.gamesServiceName = 'Game Center / Google Play',
     this.todayMissions = const <DailyMissionSpec>[],
     this.onClaimMission,
     this.onToggleHaptics,
@@ -45,6 +47,8 @@ class TrophyHubSheet extends StatelessWidget {
   final PrismSaveData save;
   final bool gamesConnected;
   final VoidCallback onTapConnectGames;
+  final String gamesDisplayName;
+  final String gamesServiceName;
   final List<DailyMissionSpec> todayMissions;
   final ValueChanged<DailyMissionSpec>? onClaimMission;
   final VoidCallback? onToggleHaptics;
@@ -180,7 +184,7 @@ class TrophyHubSheet extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
                                   Text(
-                                    'Game Center / Play Games',
+                                    gamesServiceName,
                                     style: TextStyle(
                                       color: palette.ink,
                                       fontSize: 12,
@@ -189,12 +193,16 @@ class TrophyHubSheet extends StatelessWidget {
                                   ),
                                   Text(
                                     gamesConnected
-                                        ? (isTr
-                                              ? 'Liderlik tablosu ve kupalar bağlı'
-                                              : 'Leaderboards & trophies synced')
+                                        ? (gamesDisplayName.isNotEmpty
+                                              ? (isTr
+                                                    ? '$gamesDisplayName • Kimlik bağlı'
+                                                    : '$gamesDisplayName • Identity linked')
+                                              : (isTr
+                                                    ? 'Liderlik tablosu ve kupalar bağlı'
+                                                    : 'Leaderboards & trophies synced'))
                                         : (isTr
-                                              ? 'Giriş zorunlu değil — tek dokunuşla bağla'
-                                              : 'Guest play active — optional 1-tap sync'),
+                                              ? 'Giriş zorunlu değil — kendi kimliğinle bağla'
+                                              : 'Guest play active — optional 1-tap sign-in'),
                                     style: TextStyle(
                                       color: palette.mutedInk,
                                       fontSize: 10.5,

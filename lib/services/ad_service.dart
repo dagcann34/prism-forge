@@ -69,10 +69,12 @@ class PlatformAdService implements AdService {
   InterstitialAd? _interstitialAd;
   bool _loadingInterstitial = false;
   int _interstitialRetryAttempt = 0;
+  Timer? _interstitialRetryTimer;
 
   RewardedInterstitialAd? _rewardedAd;
   bool _loadingRewarded = false;
   int _rewardedRetryAttempt = 0;
+  Timer? _rewardedRetryTimer;
 
   BannerAd? _bannerAd;
   bool _bannerLoaded = false;
@@ -209,7 +211,8 @@ class PlatformAdService implements AdService {
   }
 
   void _preloadInterstitial() {
-    if (!_sdkReady ||
+    if (_disposed ||
+        !_sdkReady ||
         !_isMobilePlatform ||
         policy.adsRemoved ||
         _loadingInterstitial ||
@@ -223,6 +226,10 @@ class PlatformAdService implements AdService {
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _loadingInterstitial = false;
+          if (_disposed) {
+            ad.dispose();
+            return;
+          }
           _interstitialRetryAttempt = 0;
           ad.onPaidEvent = (adObj, valueMicros, precision, currencyCode) {
             onRevenueEvent?.call(
@@ -240,19 +247,25 @@ class PlatformAdService implements AdService {
         onAdFailedToLoad: (error) {
           _loadingInterstitial = false;
           _interstitialAd = null;
+          if (_disposed) return;
           _interstitialRetryAttempt = (_interstitialRetryAttempt + 1).clamp(
             1,
             4,
           );
           final delaySec = 5 * (1 << (_interstitialRetryAttempt - 1));
-          Timer(Duration(seconds: delaySec), _preloadInterstitial);
+          _interstitialRetryTimer?.cancel();
+          _interstitialRetryTimer = Timer(
+            Duration(seconds: delaySec),
+            _preloadInterstitial,
+          );
         },
       ),
     );
   }
 
   void _preloadRewarded() {
-    if (!_sdkReady ||
+    if (_disposed ||
+        !_sdkReady ||
         !_isMobilePlatform ||
         _loadingRewarded ||
         _rewardedAd != null) {
@@ -265,6 +278,10 @@ class PlatformAdService implements AdService {
       rewardedInterstitialAdLoadCallback: RewardedInterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _loadingRewarded = false;
+          if (_disposed) {
+            ad.dispose();
+            return;
+          }
           _rewardedRetryAttempt = 0;
           ad.onPaidEvent = (adObj, valueMicros, precision, currencyCode) {
             onRevenueEvent?.call(
@@ -282,9 +299,14 @@ class PlatformAdService implements AdService {
         onAdFailedToLoad: (error) {
           _loadingRewarded = false;
           _rewardedAd = null;
+          if (_disposed) return;
           _rewardedRetryAttempt = (_rewardedRetryAttempt + 1).clamp(1, 4);
           final delaySec = 5 * (1 << (_rewardedRetryAttempt - 1));
-          Timer(Duration(seconds: delaySec), _preloadRewarded);
+          _rewardedRetryTimer?.cancel();
+          _rewardedRetryTimer = Timer(
+            Duration(seconds: delaySec),
+            _preloadRewarded,
+          );
           _notify();
         },
       ),
@@ -336,7 +358,10 @@ class PlatformAdService implements AdService {
       _preloadRewarded();
       if (!completer.isCompleted) completer.complete(false);
     }
-    return completer.future;
+    return completer.future.timeout(
+      const Duration(seconds: 60),
+      onTimeout: () => earnedReward,
+    );
   }
 
   @override
@@ -373,7 +398,10 @@ class PlatformAdService implements AdService {
       _preloadInterstitial();
       if (!completer.isCompleted) completer.complete();
     }
-    return completer.future;
+    return completer.future.timeout(
+      const Duration(seconds: 45),
+      onTimeout: () {},
+    );
   }
 
   Future<void> _ensureBannerLoaded(int widthPx) async {
@@ -503,6 +531,8 @@ class PlatformAdService implements AdService {
   @override
   void dispose() {
     _disposed = true;
+    _interstitialRetryTimer?.cancel();
+    _rewardedRetryTimer?.cancel();
     _bannerAd?.dispose();
     _interstitialAd?.dispose();
     _rewardedAd?.dispose();

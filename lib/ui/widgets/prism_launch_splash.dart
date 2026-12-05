@@ -27,6 +27,10 @@ class PrismLaunchSplash extends StatefulWidget {
     required this.onPlay,
     required this.onHowToPlay,
     required this.onToggleLocale,
+    this.gamesConnected = false,
+    this.gamesDisplayName = '',
+    this.gamesServiceName = 'Game Center / Google Play',
+    this.onTapSignInGames,
   });
 
   final AppLocale locale;
@@ -36,6 +40,10 @@ class PrismLaunchSplash extends StatefulWidget {
   final VoidCallback onPlay;
   final VoidCallback onHowToPlay;
   final VoidCallback onToggleLocale;
+  final bool gamesConnected;
+  final String gamesDisplayName;
+  final String gamesServiceName;
+  final VoidCallback? onTapSignInGames;
 
   @override
   State<PrismLaunchSplash> createState() => _PrismLaunchSplashState();
@@ -113,10 +121,62 @@ class _PrismLaunchSplashState extends State<PrismLaunchSplash>
               padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
               child: Column(
                 children: <Widget>[
-                  // Minimal top bar: Language chip only (zero clutter!)
+                  // Minimal top bar: Optional Apple / Google Play Identity + Language chip
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
+                      if (widget.onTapSignInGames != null ||
+                          widget.gamesConnected)
+                        Flexible(
+                          child: PrismJuicyButton(
+                            key: const ValueKey<String>(
+                              'splash_games_signin_button',
+                            ),
+                            style: widget.gamesConnected
+                                ? PrismJuiceStyle.mint
+                                : PrismJuiceStyle.lagoon,
+                            height: 32,
+                            borderRadius: 11,
+                            lipHeight: 2.5,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            reducedMotion: widget.reducedMotion,
+                            onTap: widget.gamesConnected
+                                ? null
+                                : widget.onTapSignInGames,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  widget.gamesConnected
+                                      ? Icons.verified_user_rounded
+                                      : Icons.sports_esports_rounded,
+                                  size: 14.5,
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    widget.gamesConnected
+                                        ? (widget.gamesDisplayName.isNotEmpty
+                                              ? widget.gamesDisplayName
+                                              : widget.gamesServiceName)
+                                        : (isTr
+                                              ? '${widget.gamesServiceName} Giriş'
+                                              : 'Sign in • ${widget.gamesServiceName}'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      const SizedBox(width: 8),
                       PrismJuicyButton(
                         key: const ValueKey<String>('splash_lang_button'),
                         style: PrismJuiceStyle.violet,
