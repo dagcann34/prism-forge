@@ -70,9 +70,7 @@ class PlatformGamesService {
   /// Google Play Games on this device without showing any login modal.
   Future<GamesAccountProfile> trySilentSignIn() async {
     try {
-      final raw = await _channel
-          .invokeMethod<Object?>('getProfile')
-          .timeout(const Duration(seconds: 4));
+      final raw = await _channel.invokeMethod<Object?>('getProfile');
       final next = GamesAccountProfile.fromNative(raw);
       if (next.connected) {
         _profile = next;
@@ -87,9 +85,7 @@ class PlatformGamesService {
   /// or Google Play Games identity. Never blocks guest play if declined/offline.
   Future<bool> signInOptional() async {
     try {
-      final raw = await _channel
-          .invokeMethod<Object?>('signIn')
-          .timeout(const Duration(seconds: 30));
+      final raw = await _channel.invokeMethod<Object?>('signIn');
       final next = GamesAccountProfile.fromNative(raw);
       _profile = next;
       return _profile.connected;

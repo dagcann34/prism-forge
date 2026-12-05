@@ -41,7 +41,13 @@ jobs:
           fi
           echo "$OUT"
       - name: Run unit & widget tests
-        run: flutter test
+        run: |
+          if ! OUT=$(flutter test -r expanded 2>&1); then
+            echo "$OUT"
+            printf '%s\n' "$OUT" | grep -E 'EXCEPTION|Expected:|Actual:|Failed|Timer is still pending|overflowed|RenderFlex' | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          echo "$OUT"
 
   build_android:
     name: Build Android APK & Play Store AAB

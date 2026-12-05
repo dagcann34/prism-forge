@@ -37,17 +37,13 @@ class PrismAudio {
     }
   }
 
-  void _safeHaptic(Future<void> Function() action) {
+  Future<void> _safeHaptic(Future<void> Function() action) async {
     if (!hapticsEnabled) return;
-    unawaited(
-      Future<void>(() async {
-        try {
-          await action();
-        } catch (_) {
-          // Ignore devices without a vibration motor or restricted haptics.
-        }
-      }),
-    );
+    try {
+      await action();
+    } catch (_) {
+      // Ignore devices without a vibration motor or restricted haptics.
+    }
   }
 
   void playCue(PrismSoundCue cue) {
@@ -56,10 +52,10 @@ class PrismAudio {
         case PrismSoundCue.pickup:
         case PrismSoundCue.rotate:
         case PrismSoundCue.hold:
-          _safeHaptic(HapticFeedback.selectionClick);
+          unawaited(_safeHaptic(HapticFeedback.selectionClick));
         case PrismSoundCue.place:
         case PrismSoundCue.frostCrack:
-          _safeHaptic(HapticFeedback.lightImpact);
+          unawaited(_safeHaptic(HapticFeedback.lightImpact));
         case PrismSoundCue.lockBreak:
         case PrismSoundCue.prismBlast:
         case PrismSoundCue.prismTempered:
@@ -68,9 +64,9 @@ class PrismAudio {
         case PrismSoundCue.nova:
         case PrismSoundCue.stageClear:
         case PrismSoundCue.allClear:
-          _safeHaptic(HapticFeedback.heavyImpact);
+          unawaited(_safeHaptic(HapticFeedback.heavyImpact));
         case PrismSoundCue.fail:
-          _safeHaptic(HapticFeedback.vibrate);
+          unawaited(_safeHaptic(HapticFeedback.vibrate));
       }
     }
     if (!soundEnabled) return;
@@ -84,10 +80,12 @@ class PrismAudio {
     required bool resonance,
   }) {
     if (hapticsEnabled) {
-      _safeHaptic(
-        (lines >= 2 || resonance)
-            ? HapticFeedback.heavyImpact
-            : HapticFeedback.mediumImpact,
+      unawaited(
+        _safeHaptic(
+          (lines >= 2 || resonance)
+              ? HapticFeedback.heavyImpact
+              : HapticFeedback.mediumImpact,
+        ),
       );
     }
     if (!soundEnabled) return;
