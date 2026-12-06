@@ -2514,10 +2514,15 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    Text(
-                      PrismStrings.energy.resolve(_locale),
-                      style: TextStyle(color: p.mutedInk, fontSize: 11),
+                    Flexible(
+                      child: Text(
+                        PrismStrings.energy.resolve(_locale),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: p.mutedInk, fontSize: 11),
+                      ),
                     ),
+                    const SizedBox(width: 4),
                     Text(
                       '${_engine.energy}%',
                       style: TextStyle(

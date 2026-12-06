@@ -34,6 +34,7 @@ void main() {
 
     await tester.pumpWidget(
       PrismForgeApp(
+        key: UniqueKey(),
         storage: MemoryPrismStorage(saveData),
         audio: PrismAudio(),
         adService: MockAdService(),
