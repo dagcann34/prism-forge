@@ -8,11 +8,19 @@ coverage/
 *.iml
 
 # Signing & Secrets (NEVER commit!)
+.signing_local/
 android/key.properties
 ios/Flutter/AdMob.xcconfig
+ios/Flutter/Signing.xcconfig
 *.jks
 *.keystore
 *.p12
+*.p8
+*.cer
+*.csr
+*.certSigningRequest
+*.key
+*.pem
 *.mobileprovision
 
 # macOS / Xcode
