@@ -9,6 +9,7 @@ coverage/
 
 # Signing & Secrets (NEVER commit!)
 .signing_local/
+store_assets/release_aab/
 android/key.properties
 ios/Flutter/AdMob.xcconfig
 ios/Flutter/Signing.xcconfig
