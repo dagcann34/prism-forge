@@ -29,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.prismforge.app"
+        applicationId = "com.dagcannural.prismforge"
         minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

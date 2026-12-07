@@ -1,6 +1,6 @@
 # PRISM FORGE — Mağaza Yayın Kiti (Google Play & Apple App Store)
 
-**Sürüm:** `1.2.0+3` | **Paket / Bundle ID:** `com.prismforge.app`  
+**Sürüm:** `1.2.0+3` | **Paket / Bundle ID:** `com.dagcannural.prismforge`  
 **Web / Pazarlama URL:** `https://dagcann34.github.io/prism-forge/`  
 **Gizlilik Politikası URL:** `https://dagcann34.github.io/prism-forge/privacy.html`  
 **Destek URL:** `https://dagcann34.github.io/prism-forge/support.html`  

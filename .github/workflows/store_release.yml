@@ -76,7 +76,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.prismforge.app
+          packageName: com.dagcannural.prismforge
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
           track: ${{ inputs.play_track }}
           status: completed
@@ -154,7 +154,7 @@ jobs:
             <key>signingCertificate</key><string>Apple Distribution</string>
             <key>provisioningProfiles</key>
             <dict>
-              <key>com.prismforge.app</key><string>$PROFILE_NAME</string>
+              <key>com.dagcannural.prismforge</key><string>$PROFILE_NAME</string>
             </dict>
             <key>uploadSymbols</key><true/>
           </dict></plist>
