@@ -330,4 +330,54 @@ void main() {
       expect(find.text('DagcanPro'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'renders Native iPad Two-Column Optical Atelier cleanly on iPad Air 11-inch portrait and landscape',
+    (tester) async {
+      for (final logicalSize in const <Size>[
+        Size(820, 1180),
+        Size(1180, 820),
+      ]) {
+        tester.view.physicalSize = logicalSize;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          PrismForgeApp(
+            key: UniqueKey(),
+            storage: MemoryPrismStorage(
+              const PrismSaveData(reducedMotion: true, prismShards: 240),
+            ),
+            audio: PrismAudio(),
+            adService: MockAdService(),
+            gamesService: PlatformGamesService(),
+            backendService: MockPrismBackendService(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('splash_play_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('ipad_optical_workbench')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('ipad_command_console')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('anvil_slot')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('tray_slot_0')),
+          findsOneWidget,
+        );
+      }
+    },
+  );
 }

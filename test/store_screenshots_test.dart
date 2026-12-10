@@ -1,7 +1,7 @@
-/// Automated store screenshot generator for Google Play (1260x2400) and
-/// Apple App Store 6.7"/6.9" iPhone Display (1290x2796).
-/// Loads real Roboto + MaterialIcons fonts from the Flutter SDK cache so
-/// screenshots render crisp production typography instead of the test Ahem font.
+/// Automated store screenshot generator for Google Play (1260x2400),
+/// Apple App Store 6.7"/6.9" iPhone Display (1290x2796), and
+/// Native 13-inch iPad Display (2048x2732 using the Two-Column Optical Atelier).
+/// Loads real Roboto + MaterialIcons fonts from the Flutter SDK cache.
 /// Run via:
 ///   flutter test --update-goldens --dart-define=RUN_GOLDENS=true test/store_screenshots_test.dart
 library;
@@ -72,6 +72,7 @@ void main() {
   const runGoldens = bool.fromEnvironment('RUN_GOLDENS');
   const playPhoneSize = Size(1260, 2400);
   const iosPhoneSize = Size(1290, 2796);
+  const iosIpad13Size = Size(2048, 2732);
 
   setUpAll(() async {
     if (runGoldens) {
@@ -82,10 +83,11 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     required Size physicalSize,
+    required double dpr,
     required PrismSaveData saveData,
   }) async {
     tester.view.physicalSize = physicalSize;
-    tester.view.devicePixelRatio = 3.0;
+    tester.view.devicePixelRatio = dpr;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -105,29 +107,34 @@ void main() {
   Future<void> captureSuite(
     WidgetTester tester, {
     required Size physicalSize,
+    required double dpr,
     required String prefix,
+    required bool includeSplash,
   }) async {
     final bossEngine = PrismEngine(seed: 10);
     bossEngine.startGame(newMode: GameMode.quest, stageNumber: 10);
     bossEngine.score = 2480;
     final bossRunJson = bossEngine.exportSnapshot().toJson();
 
-    // 1. Launch Splash
+    // 1. Launch Splash (Google Play only)
     await pumpApp(
       tester,
       physicalSize: physicalSize,
+      dpr: dpr,
       saveData: const PrismSaveData(
         reducedMotion: true,
         prismShards: 320,
         weeklyLeaguePoints: 2450,
       ),
     );
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/${prefix}_01_splash.png'),
-    );
+    if (includeSplash) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/${prefix}_01_splash.png'),
+      );
+    }
 
-    // 2. Live Gameplay — Stage #1 Tropical Coral
+    // 2. Live Gameplay — Stage #1 Tropical Coral with full-size crystal tray & live optical rays
     await tester.tap(find.byKey(const ValueKey<String>('splash_play_button')));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -148,10 +155,11 @@ void main() {
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
 
-    // 4. Boss Stage #10 with Neon Cyber Costume
+    // 4. Boss Stage #10 with Neon Cyber Costume & Aligned ★→★ Optical Laser Tether
     await pumpApp(
       tester,
       physicalSize: physicalSize,
+      dpr: dpr,
       saveData: PrismSaveData(
         reducedMotion: true,
         prismShards: 480,
@@ -179,7 +187,9 @@ void main() {
     await captureSuite(
       tester,
       physicalSize: playPhoneSize,
+      dpr: 3.0,
       prefix: 'google_play',
+      includeSplash: true,
     );
   }, skip: !runGoldens);
 
@@ -189,7 +199,21 @@ void main() {
     await captureSuite(
       tester,
       physicalSize: iosPhoneSize,
+      dpr: 3.0,
       prefix: 'app_store_ios',
+      includeSplash: false,
+    );
+  }, skip: !runGoldens);
+
+  testWidgets('captures Native 13-inch iPad Studio screenshots (2048x2732)', (
+    tester,
+  ) async {
+    await captureSuite(
+      tester,
+      physicalSize: iosIpad13Size,
+      dpr: 2.0,
+      prefix: 'ipad_13_native',
+      includeSplash: false,
     );
   }, skip: !runGoldens);
 }

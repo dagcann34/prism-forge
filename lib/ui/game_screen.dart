@@ -1878,32 +1878,40 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                       ),
                     ),
                     SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            _buildHeader(p),
-                            const SizedBox(height: 8),
-                            _buildModeStrip(p),
-                            const SizedBox(height: 8),
-                            _buildScoreHud(p),
-                            const SizedBox(height: 6),
-                            _buildContextBar(p),
-                            const SizedBox(height: 8),
-                            _buildEnergyBar(p),
-                            const SizedBox(height: 8),
-                            Expanded(child: _buildBoardArea(p)),
-                            const SizedBox(height: 10),
-                            _buildTrayWithAnvil(p),
-                            const SizedBox(height: 8),
-                            _buildFooter(p),
-                            if (widget.adService.isBannerVisible) ...<Widget>[
-                              const SizedBox(height: 6),
-                              _buildSafeAdBannerSlot(p),
-                            ],
-                          ],
-                        ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isWideStudio = constraints.maxWidth >= 680;
+                          if (isWideStudio) {
+                            return _buildWideStudioLayout(p);
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                _buildHeader(p),
+                                const SizedBox(height: 8),
+                                _buildModeStrip(p),
+                                const SizedBox(height: 8),
+                                _buildScoreHud(p),
+                                const SizedBox(height: 6),
+                                _buildContextBar(p),
+                                const SizedBox(height: 8),
+                                _buildEnergyBar(p),
+                                const SizedBox(height: 8),
+                                Expanded(child: _buildBoardArea(p)),
+                                const SizedBox(height: 10),
+                                _buildTrayWithAnvil(p),
+                                const SizedBox(height: 8),
+                                _buildFooter(p),
+                                if (widget.adService.isBannerVisible) ...<Widget>[
+                                  const SizedBox(height: 6),
+                                  _buildSafeAdBannerSlot(p),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                     if (draggingPiece != null && _dragGlobalPos != null)
@@ -3080,21 +3088,201 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     );
   }
 
+  /// Native iPad / wide-display Two-Column Optical Atelier Studio Layout.
+  Widget _buildWideStudioLayout(PrismPalette p) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _buildHeader(p),
+          const SizedBox(height: 10),
+          _buildModeStrip(p),
+          const SizedBox(height: 14),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  flex: 56,
+                  child: Container(
+                    key: const ValueKey<String>('ipad_optical_workbench'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: p.surface.withValues(alpha: 0.42),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: p.boardBorderGlow.withValues(alpha: 0.35),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: _buildBoardArea(p),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  flex: 44,
+                  child: SingleChildScrollView(
+                    key: const ValueKey<String>('ipad_command_console'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _buildScoreHud(p),
+                        const SizedBox(height: 10),
+                        _buildContextBar(p),
+                        const SizedBox(height: 10),
+                        _buildEnergyBar(p),
+                        const SizedBox(height: 10),
+                        _buildOpticalLabGuideCard(p),
+                        const SizedBox(height: 12),
+                        _buildWideTrayGrid(p),
+                        const SizedBox(height: 12),
+                        _buildFooter(p),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (widget.adService.isBannerVisible) ...<Widget>[
+            const SizedBox(height: 10),
+            _buildSafeAdBannerSlot(p),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Compact Optical Mechanics Telemetry Card shown on iPad Studio Console.
+  Widget _buildOpticalLabGuideCard(PrismPalette p) {
+    final isTr = _locale == AppLocale.tr;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: p.surface.withValues(alpha: 0.90),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.prismGold.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.auto_awesome_rounded, size: 15, color: p.prismGold),
+              const SizedBox(width: 6),
+              Text(
+                isTr ? 'Optik Prizma Atölyesi' : 'Optical Prism Atelier',
+                style: TextStyle(
+                  color: p.ink,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              _labRulePill(
+                p,
+                Icons.flare_rounded,
+                isTr ? 'Hizalı Çekirdek -> Lazer' : 'Aligned Cores -> Laser',
+              ),
+              _labRulePill(
+                p,
+                Icons.grid_view_rounded,
+                isTr ? '2x2 Renk -> Yeni Çekirdek' : '2x2 Quad -> Forge Core',
+              ),
+              _labRulePill(
+                p,
+                Icons.auto_fix_high_rounded,
+                isTr ? 'Örs 3 Tur -> Joker' : 'Anvil 3 Turns -> Wildcard',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _labRulePill(PrismPalette p, IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: p.surfaceElevated,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: p.ink.withValues(alpha: 0.12)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 12, color: p.accent),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: p.ink,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Spacious 2x2 Crystal Piece Tray + Golden Prism Anvil grid for iPad Studio.
+  Widget _buildWideTrayGrid(PrismPalette p) {
+    return Column(
+      children: <Widget>[
+        SizedBox(
+          height: 108,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(child: _buildTraySlot(p, 0)),
+              const SizedBox(width: 10),
+              Expanded(child: _buildTraySlot(p, 1)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 108,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(child: _buildTraySlot(p, 2)),
+              const SizedBox(width: 10),
+              Expanded(child: _buildAnvilSlot(p)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   /// 3 Tray Slots + Golden Divider + 4th Golden Prism Anvil Slot (0px extra height!).
   Widget _buildTrayWithAnvil(PrismPalette p) {
     return SizedBox(
-      height: 92,
+      height: 96,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           for (var i = 0; i < 3; i++) ...<Widget>[
             Expanded(flex: 10, child: _buildTraySlot(p, i)),
             const SizedBox(width: 6),
           ],
-          Container(
-            width: 1.5,
-            height: 64,
-            margin: const EdgeInsets.symmetric(horizontal: 2),
-            color: p.ink.withValues(alpha: 0.16),
+          Center(
+            child: Container(
+              width: 1.5,
+              height: 64,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              color: p.ink.withValues(alpha: 0.16),
+            ),
           ),
           const SizedBox(width: 4),
           Expanded(flex: 11, child: _buildAnvilSlot(p)),
@@ -3189,17 +3377,20 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               : null,
         ),
         child: piece == null
-            ? const SizedBox.shrink()
-            : Opacity(
-                opacity: isDragging ? 0.25 : 1.0,
-                child: AnimatedBuilder(
-                  animation: _ticker,
-                  builder: (context, _) => CustomPaint(
-                    painter: PieceMiniPainter(
-                      piece: piece,
-                      palette: p,
-                      skinId: _save.selectedSkinId,
-                      phase: _save.reducedMotion ? 0.25 : _ticker.value,
+            ? const SizedBox.expand()
+            : SizedBox.expand(
+                child: Opacity(
+                  opacity: isDragging ? 0.25 : 1.0,
+                  child: AnimatedBuilder(
+                    animation: _ticker,
+                    builder: (context, _) => CustomPaint(
+                      size: Size.infinite,
+                      painter: PieceMiniPainter(
+                        piece: piece,
+                        palette: p,
+                        skinId: _save.selectedSkinId,
+                        phase: _save.reducedMotion ? 0.25 : _ticker.value,
+                      ),
                     ),
                   ),
                 ),

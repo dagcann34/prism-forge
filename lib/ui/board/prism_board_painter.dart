@@ -935,9 +935,48 @@ class PrismBoardPainter extends CustomPainter {
       canvas.drawRRect(
         outerRRect.deflate(1),
         Paint()
-          ..color = palette.boardBorderGlow.withValues(alpha: 0.60)
+          ..color = palette.boardBorderGlow.withValues(alpha: 0.65)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
+          ..strokeWidth = 2.2,
+      );
+    }
+
+    // 1b. Precision Optical Workbench Corner Prism Emitters & Axis Ticks.
+    final cornerOffsets = <Offset>[
+      const Offset(8, 8),
+      Offset(size.width - 8, 8),
+      Offset(8, size.height - 8),
+      Offset(size.width - 8, size.height - 8),
+    ];
+    for (final c in cornerOffsets) {
+      canvas.drawCircle(
+        c,
+        3.2,
+        Paint()..color = palette.prismGold.withValues(alpha: 0.72),
+      );
+      canvas.drawCircle(
+        c,
+        1.4,
+        Paint()..color = Colors.white.withValues(alpha: 0.92),
+      );
+    }
+    final tickPaint = Paint()
+      ..color = palette.boardBorderGlow.withValues(alpha: 0.36)
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < PrismEngine.gridSize; i++) {
+      final pos = boardPadding + (i + 0.5) * cellSize;
+      canvas.drawLine(Offset(pos, 2), Offset(pos, 5.5), tickPaint);
+      canvas.drawLine(
+        Offset(pos, size.height - 5.5),
+        Offset(pos, size.height - 2),
+        tickPaint,
+      );
+      canvas.drawLine(Offset(2, pos), Offset(5.5, pos), tickPaint);
+      canvas.drawLine(
+        Offset(size.width - 5.5, pos),
+        Offset(size.width - 2, pos),
+        tickPaint,
       );
     }
 
@@ -1065,6 +1104,91 @@ class PrismBoardPainter extends CustomPainter {
                   : palette.prismGold
               ..style = PaintingStyle.stroke
               ..strokeWidth = 2.2,
+          );
+        }
+      }
+    }
+
+    // 4a. Live Continuous Optical Laser Sightlines & Core-to-Core Filaments!
+    // Keeps PRISM FORGE's optical refraction network visibly alive on every frame.
+    final corePoints = <GridPoint>[];
+    for (var y = 0; y < PrismEngine.gridSize; y++) {
+      for (var x = 0; x < PrismEngine.gridSize; x++) {
+        if (grid[y][x]?.isPrismCore ?? false) {
+          corePoints.add(GridPoint(x, y));
+        }
+      }
+    }
+    if (corePoints.isNotEmpty) {
+      final pulse = reducedMotion
+          ? 0.75
+          : 0.55 + 0.45 * math.sin(phase * math.pi * 4).abs();
+      // Subtle orthogonal emitter sightlines from each ★ Prism Core.
+      for (final core in corePoints) {
+        final cx = boardPadding + (core.x + 0.5) * cellSize;
+        final cy = boardPadding + (core.y + 0.5) * cellSize;
+        final rayPaint = Paint()
+          ..color = palette.prismGold.withValues(alpha: 0.14 * pulse)
+          ..strokeWidth = 1.8
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(
+          Offset(boardPadding + 3, cy),
+          Offset(size.width - boardPadding - 3, cy),
+          rayPaint,
+        );
+        canvas.drawLine(
+          Offset(cx, boardPadding + 3),
+          Offset(cx, size.height - boardPadding - 3),
+          rayPaint,
+        );
+        // Optical lens ring around active prism core.
+        canvas.drawCircle(
+          Offset(cx, cy),
+          cellSize * 0.46,
+          Paint()
+            ..color = palette.prismGold.withValues(alpha: 0.34 * pulse)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+      }
+
+      // Glowing harmonic laser tether between any two ★ cores aligned on a row or column.
+      for (var i = 0; i < corePoints.length; i++) {
+        for (var j = i + 1; j < corePoints.length; j++) {
+          final a = corePoints[i];
+          final b = corePoints[j];
+          if (a.x != b.x && a.y != b.y) continue;
+          final p1 = Offset(
+            boardPadding + (a.x + 0.5) * cellSize,
+            boardPadding + (a.y + 0.5) * cellSize,
+          );
+          final p2 = Offset(
+            boardPadding + (b.x + 0.5) * cellSize,
+            boardPadding + (b.y + 0.5) * cellSize,
+          );
+          canvas.drawLine(
+            p1,
+            p2,
+            Paint()
+              ..color = palette.prismGold.withValues(alpha: 0.34 * pulse)
+              ..strokeWidth = 6.0
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            p1,
+            p2,
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.72 * pulse)
+              ..strokeWidth = 1.8
+              ..strokeCap = StrokeCap.round,
+          );
+          // Traveling photon node along the harmonic beam.
+          final photonT = reducedMotion ? 0.5 : (phase * 2.0 + i * 0.37) % 1.0;
+          final photon = Offset.lerp(p1, p2, photonT)!;
+          canvas.drawCircle(
+            photon,
+            3.6,
+            Paint()..color = Colors.white.withValues(alpha: 0.92),
           );
         }
       }
@@ -1404,9 +1528,12 @@ class PieceMiniPainter extends CustomPainter {
     const pad = 6.0;
     final cs =
         cellSizeOverride ??
-        math.min(
-          (size.width - pad * 2) / math.max(piece.cols, 3),
-          (size.height - pad * 2) / math.max(piece.rows, 3),
+        math.max(
+          8.0,
+          math.min(
+            (size.width - pad * 2) / math.max(piece.cols, 3),
+            (size.height - pad * 2) / math.max(piece.rows, 3),
+          ),
         );
     final ox = (size.width - piece.cols * cs) / 2.0;
     final oy = (size.height - piece.rows * cs) / 2.0;
