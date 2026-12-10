@@ -1880,7 +1880,9 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                     SafeArea(
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          final isWideStudio = constraints.maxWidth >= 680;
+                          final isWideStudio =
+                              constraints.maxWidth >= 810 &&
+                              constraints.maxHeight >= 700;
                           if (isWideStudio) {
                             return _buildWideStudioLayout(p);
                           }
@@ -2483,7 +2485,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
     );
   }
 
-  Widget _buildEnergyBar(PrismPalette p) {
+  Widget _buildEnergyBar(PrismPalette p, {bool stacked = false}) {
     final hasAnyPiece =
         _engine.tray.any((t) => t != null) || _engine.forgedPiece != null;
     final canRotate =
@@ -2513,11 +2515,9 @@ class _PrismGameScreenState extends State<PrismGameScreen>
           width: canNova ? 1.6 : 1.0,
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2541,7 +2541,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 5),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(5),
                   child: LinearProgressIndicator(
@@ -2553,56 +2553,149 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: <Widget>[
+                    if (canUseBonusNova)
+                      PrismJuicyButton(
+                        key: const ValueKey<String>('bonus_nova_button'),
+                        style: PrismJuiceStyle.mint,
+                        height: 33,
+                        borderRadius: 11,
+                        lipHeight: 2.6,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        reducedMotion: _save.reducedMotion,
+                        onTap: _handleUseBonusNova,
+                        child: Text(
+                          '⚡${_save.bonusNovas}',
+                          style: const TextStyle(
+                            fontSize: 10.8,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    _powerButton(
+                      key: const ValueKey<String>('rotate_button'),
+                      style: PrismJuiceStyle.violet,
+                      icon: Icons.rotate_right_rounded,
+                      label: '${PrismStrings.rotate.resolve(_locale)} 35%',
+                      enabled: canRotate,
+                      glowPulse: false,
+                      onTap: _handleRotate,
+                    ),
+                    _powerButton(
+                      key: const ValueKey<String>('nova_button'),
+                      style: PrismJuiceStyle.plasma,
+                      icon: Icons.auto_awesome_rounded,
+                      label: PrismStrings.nova.resolve(_locale),
+                      enabled: canNova,
+                      glowPulse: _novaMode || canNova,
+                      onTap: () => setState(() {
+                        _novaMode = !_novaMode;
+                        _selectedSlot = null;
+                        _activePreview = null;
+                        _activeHint = null;
+                      }),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              PrismStrings.energy.resolve(_locale),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: p.mutedInk, fontSize: 11),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_engine.energy}%',
+                            style: TextStyle(
+                              color: p.ink,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: LinearProgressIndicator(
+                          value: (_engine.energy / 100.0)
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                          minHeight: 7,
+                          backgroundColor: p.ink.withValues(alpha: 0.12),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            canNova ? p.prismGold : p.accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (canUseBonusNova) ...<Widget>[
+                  PrismJuicyButton(
+                    key: const ValueKey<String>('bonus_nova_button'),
+                    style: PrismJuiceStyle.mint,
+                    height: 33,
+                    borderRadius: 11,
+                    lipHeight: 2.6,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    reducedMotion: _save.reducedMotion,
+                    onTap: _handleUseBonusNova,
+                    child: Text(
+                      '⚡${_save.bonusNovas}',
+                      style: const TextStyle(
+                        fontSize: 10.8,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                _powerButton(
+                  key: const ValueKey<String>('rotate_button'),
+                  style: PrismJuiceStyle.violet,
+                  icon: Icons.rotate_right_rounded,
+                  label: '${PrismStrings.rotate.resolve(_locale)} 35%',
+                  enabled: canRotate,
+                  glowPulse: false,
+                  onTap: _handleRotate,
+                ),
+                const SizedBox(width: 5),
+                _powerButton(
+                  key: const ValueKey<String>('nova_button'),
+                  style: PrismJuiceStyle.plasma,
+                  icon: Icons.auto_awesome_rounded,
+                  label: PrismStrings.nova.resolve(_locale),
+                  enabled: canNova,
+                  glowPulse: _novaMode || canNova,
+                  onTap: () => setState(() {
+                    _novaMode = !_novaMode;
+                    _selectedSlot = null;
+                    _activePreview = null;
+                    _activeHint = null;
+                  }),
+                ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          if (canUseBonusNova) ...<Widget>[
-            PrismJuicyButton(
-              key: const ValueKey<String>('bonus_nova_button'),
-              style: PrismJuiceStyle.mint,
-              height: 33,
-              borderRadius: 11,
-              lipHeight: 2.6,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              reducedMotion: _save.reducedMotion,
-              onTap: _handleUseBonusNova,
-              child: Text(
-                '⚡${_save.bonusNovas}',
-                style: const TextStyle(
-                  fontSize: 10.8,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
-          _powerButton(
-            key: const ValueKey<String>('rotate_button'),
-            style: PrismJuiceStyle.violet,
-            icon: Icons.rotate_right_rounded,
-            label: '${PrismStrings.rotate.resolve(_locale)} 35%',
-            enabled: canRotate,
-            glowPulse: false,
-            onTap: _handleRotate,
-          ),
-          const SizedBox(width: 5),
-          _powerButton(
-            key: const ValueKey<String>('nova_button'),
-            style: PrismJuiceStyle.plasma,
-            icon: Icons.auto_awesome_rounded,
-            label: PrismStrings.nova.resolve(_locale),
-            enabled: canNova,
-            glowPulse: _novaMode || canNova,
-            onTap: () => setState(() {
-              _novaMode = !_novaMode;
-              _selectedSlot = null;
-              _activePreview = null;
-              _activeHint = null;
-            }),
-          ),
-        ],
-      ),
     );
   }
 
@@ -3104,7 +3197,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Expanded(
-                  flex: 56,
+                  flex: 52,
                   child: Container(
                     key: const ValueKey<String>('ipad_optical_workbench'),
                     padding: const EdgeInsets.all(12),
@@ -3121,7 +3214,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                 ),
                 const SizedBox(width: 16),
                 Expanded(
-                  flex: 44,
+                  flex: 48,
                   child: SingleChildScrollView(
                     key: const ValueKey<String>('ipad_command_console'),
                     child: Column(
@@ -3131,7 +3224,7 @@ class _PrismGameScreenState extends State<PrismGameScreen>
                         const SizedBox(height: 10),
                         _buildContextBar(p),
                         const SizedBox(height: 10),
-                        _buildEnergyBar(p),
+                        _buildEnergyBar(p, stacked: true),
                         const SizedBox(height: 10),
                         _buildOpticalLabGuideCard(p),
                         const SizedBox(height: 12),
@@ -3221,12 +3314,16 @@ class _PrismGameScreenState extends State<PrismGameScreen>
         children: <Widget>[
           Icon(icon, size: 12, color: p.accent),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: p.ink,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: p.ink,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
