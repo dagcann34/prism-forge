@@ -1,6 +1,7 @@
-/// Automated store screenshot generator for Google Play (1260x2400),
-/// Apple App Store 6.7"/6.9" iPhone Display (1290x2796), and
-/// Native 13-inch iPad Display (2048x2732 using the Two-Column Optical Atelier).
+/// Automated store screenshot generator for PRISM FORGE 2.0 (Optical Laser & Mirror Routing):
+/// - Google Play (1260x2400)
+/// - Apple App Store 6.7"/6.9" iPhone Display (1290x2796)
+/// - Native 13-inch iPad Display (2048x2732 using the Two-Column Optical Atelier)
 /// Loads real Roboto + MaterialIcons fonts from the Flutter SDK cache.
 /// Run via:
 ///   flutter test --update-goldens --dart-define=RUN_GOLDENS=true test/store_screenshots_test.dart
@@ -12,12 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_forge/audio/prism_audio.dart';
-import 'package:prism_forge/engine/block_skins.dart';
-import 'package:prism_forge/engine/models.dart';
-import 'package:prism_forge/engine/prism_engine.dart';
 import 'package:prism_forge/services/achievements_service.dart';
 import 'package:prism_forge/services/ad_service.dart';
-import 'package:prism_forge/services/prism_backend_service.dart';
 import 'package:prism_forge/storage/prism_storage.dart';
 import 'package:prism_forge/ui/app.dart';
 
@@ -85,6 +82,8 @@ void main() {
     required Size physicalSize,
     required double dpr,
     required PrismSaveData saveData,
+    int initialChamberId = 1,
+    bool skipSplash = false,
   }) async {
     tester.view.physicalSize = physicalSize;
     tester.view.devicePixelRatio = dpr;
@@ -98,7 +97,8 @@ void main() {
         audio: PrismAudio(),
         adService: MockAdService(),
         gamesService: PlatformGamesService(),
-        backendService: MockPrismBackendService(),
+        initialChamberId: initialChamberId,
+        skipSplashForTest: skipSplash,
       ),
     );
     await tester.pumpAndSettle();
@@ -111,70 +111,73 @@ void main() {
     required String prefix,
     required bool includeSplash,
   }) async {
-    final bossEngine = PrismEngine(seed: 10);
-    bossEngine.startGame(newMode: GameMode.quest, stageNumber: 10);
-    bossEngine.score = 2480;
-    final bossRunJson = bossEngine.exportSnapshot().toJson();
+    const richSave = PrismSaveData(
+      reducedMotion: true,
+      questStarsByStage: <int, int>{
+        1: 3,
+        2: 3,
+        3: 3,
+        4: 2,
+        5: 3,
+        11: 3,
+        12: 3,
+        13: 2,
+        21: 3,
+        22: 3,
+        23: 3,
+      },
+    );
 
     // 1. Launch Splash (Google Play only)
-    await pumpApp(
-      tester,
-      physicalSize: physicalSize,
-      dpr: dpr,
-      saveData: const PrismSaveData(
-        reducedMotion: true,
-        prismShards: 320,
-        weeklyLeaguePoints: 2450,
-      ),
-    );
     if (includeSplash) {
+      await pumpApp(
+        tester,
+        physicalSize: physicalSize,
+        dpr: dpr,
+        saveData: richSave,
+        initialChamberId: 24,
+        skipSplash: false,
+      );
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/${prefix}_01_splash.png'),
       );
     }
 
-    // 2. Live Gameplay — Stage #1 Tropical Coral with full-size crystal tray & live optical rays
-    await tester.tap(find.byKey(const ValueKey<String>('splash_play_button')));
-    await tester.pump(const Duration(milliseconds: 600));
+    // 2. Live RGB Synthesis Gameplay — Chamber #24 (Pure White Light RGB!)
+    await pumpApp(
+      tester,
+      physicalSize: physicalSize,
+      dpr: dpr,
+      saveData: richSave,
+      initialChamberId: 24,
+      skipSplash: true,
+    );
+    // Tap Hint so the glowing gold mirror guidance halo is visible!
+    await tester.tap(find.byKey(const ValueKey<String>('hint_button')));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/${prefix}_02_gameplay.png'),
     );
 
-    // 3. 1,000-Stage Journey Map
-    await tester.tap(
-      find.byKey(const ValueKey<String>('context_pill_button')),
-    );
+    // 3. 40-Chamber 4-Realm Optical Atlas Picker
+    await tester.tap(find.byKey(const ValueKey<String>('chambers_button')));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/${prefix}_03_journey_map.png'),
     );
-    await tester.tap(find.byIcon(Icons.close_rounded));
-    await tester.pumpAndSettle();
 
-    // 4. Boss Stage #10 with Neon Cyber Costume & Aligned ★→★ Optical Laser Tether
+    // 4. Grand Finale — Chamber #39 (Star Cathedral: Yellow + Cyan + Magenta + White!)
     await pumpApp(
       tester,
       physicalSize: physicalSize,
       dpr: dpr,
-      saveData: PrismSaveData(
-        reducedMotion: true,
-        prismShards: 480,
-        weeklyLeaguePoints: 3120,
-        selectedSkinId: BlockSkinId.neonCyber,
-        unlockedSkinIds: const <BlockSkinId>{
-          BlockSkinId.crystal,
-          BlockSkinId.neonCyber,
-        },
-        savedRunJson: bossRunJson,
-      ),
+      saveData: richSave,
+      initialChamberId: 39,
+      skipSplash: true,
     );
-    await tester.tap(find.byKey(const ValueKey<String>('splash_play_button')));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/${prefix}_04_boss_stage.png'),

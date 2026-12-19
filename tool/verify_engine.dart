@@ -19,6 +19,8 @@ import '../lib/engine/league_cloud.dart';
 import '../lib/engine/models.dart';
 import '../lib/engine/prism_engine.dart';
 import '../lib/engine/quest_stages.dart';
+import '../lib/optics/optics_chambers.dart';
+import '../lib/optics/optics_engine.dart';
 
 int _passed = 0;
 int _failed = 0;
@@ -929,6 +931,62 @@ void main() {
   }
   stdout.writeln(
     '  [OK] v8.0 Weekly Prism League, PF1 Cloud Transfer Codec, CRDT Merge, LiveOps & Share Card verified.',
+  );
+
+  // PRISM FORGE 2.0: Verify Real-Time Optical Laser & Mirror Routing Engine (All 40 Chambers!)
+  {
+    final all40 = OpticalChamberCatalog.chambers40;
+    _expect(all40.length == 40, 'v2.0 Optics: 40 handcrafted chambers defined');
+    _expect(
+      OpticalChamberCatalog.realms.length == 4,
+      'v2.0 Optics: 4 progressive realms defined',
+    );
+    var unsolvedAtStart = 0;
+    var solvedByCanonical = 0;
+    for (final spec in all40) {
+      final eng = OpticsEngine(chamber: spec);
+      if (!eng.isSolved) unsolvedAtStart++;
+      eng.applyCanonicalSolution();
+      if (eng.isSolved) solvedByCanonical++;
+    }
+    _expect(
+      unsolvedAtStart == 40,
+      'v2.0 Optics: all 40 chambers start unsolved',
+    );
+    _expect(
+      solvedByCanonical == 40,
+      'v2.0 Optics: all 40 chambers are 100% solved by canonical solution',
+    );
+
+    // Verify RGB additive mixing algebra
+    _expect(
+      LightColor.red.mix(LightColor.green) == LightColor.yellow &&
+          LightColor.red.mix(LightColor.blue) == LightColor.magenta &&
+          LightColor.green.mix(LightColor.blue) == LightColor.cyan &&
+          LightColor.yellow.mix(LightColor.blue) == LightColor.white,
+      'v2.0 Optics: true additive RGB color mixing verified',
+    );
+
+    // Verify step-by-step Hint Solver + Undo + 3-star scoring on Chamber 30 (Prism Alchemy)
+    final alchemy = OpticsEngine(chamber: OpticalChamberCatalog.byId(30));
+    var safety = 0;
+    while (!alchemy.isSolved && safety < 20) {
+      final hint = alchemy.nextHint();
+      if (hint == null) break;
+      alchemy.tapTile(hint.x, hint.y);
+      safety++;
+    }
+    _expect(
+      alchemy.isSolved && alchemy.computeStars() == 3,
+      'v2.0 Optics: hint solver solves Chamber #30 Prism Alchemy with 3 stars',
+    );
+    _expect(
+      alchemy.undo() && !alchemy.isSolved,
+      'v2.0 Optics: undo cleanly reverts last mirror rotation',
+    );
+  }
+  stdout.writeln(
+    '  [OK] v2.0 Real-Time RGB Optical Laser & Mirror Engine (40/40 chambers + RGB mixing + Hint Solver) verified.',
   );
 
   stdout.writeln('=== Summary: $_passed passed, $_failed failed ===');

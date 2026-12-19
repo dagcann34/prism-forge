@@ -281,8 +281,8 @@ class _PrismLaunchSplashState extends State<PrismLaunchSplash>
                         const SizedBox(height: 6),
                         Text(
                           isTr
-                              ? 'Kristal Işık & Taktik Bulmaca'
-                              : 'Crystal Light & Tactical Puzzle',
+                              ? 'Gerçek Zamanlı Optik Lazer & Ayna Bulmacası'
+                              : 'Real-Time Optical Laser & Mirror Puzzle',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.86),
@@ -308,8 +308,8 @@ class _PrismLaunchSplashState extends State<PrismLaunchSplash>
                           ),
                           child: Text(
                             isTr
-                                ? '✨ 1.000 Bölüm • 100 Boss • 12 Canlı Tema'
-                                : '✨ 1,000 Stages • 100 Bosses • 12 Realms',
+                                ? '✨ 40 Optik Oda • 4 Diyar • Gerçek RGB Işık Sentezi'
+                                : '✨ 40 Optical Labs • 4 Realms • Real RGB Light Mixing',
                             style: const TextStyle(
                               color: Color(0xFFD9FBFF),
                               fontSize: 11,
