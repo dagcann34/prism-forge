@@ -542,7 +542,6 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
           ),
         ],
       ),
-    ),
     );
   }
 
