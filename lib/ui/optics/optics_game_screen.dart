@@ -819,22 +819,27 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             height: 40,
             borderRadius: 12,
             lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             enabled: _engine.canUndo,
             reducedMotion: _save.reducedMotion,
             onTap: _engine.canUndo ? _handleUndo : null,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                const Icon(Icons.undo_rounded, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  _isTr ? 'Geri Al' : 'Undo',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(Icons.undo_rounded, size: 15),
+                  const SizedBox(width: 4),
+                  Text(
+                    _isTr ? 'Geri Al' : 'Undo',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -846,21 +851,26 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             height: 40,
             borderRadius: 12,
             lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             reducedMotion: _save.reducedMotion,
             onTap: _handleHint,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                const Icon(Icons.lightbulb_rounded, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  _isTr ? 'İpucu' : 'Hint',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w900,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(Icons.lightbulb_rounded, size: 15),
+                  const SizedBox(width: 4),
+                  Text(
+                    _isTr ? 'İpucu' : 'Hint',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -872,21 +882,26 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             height: 40,
             borderRadius: 12,
             lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             reducedMotion: _save.reducedMotion,
             onTap: _handleReset,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                const Icon(Icons.refresh_rounded, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  _isTr ? 'Sıfırla' : 'Reset',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(Icons.refresh_rounded, size: 15),
+                  const SizedBox(width: 4),
+                  Text(
+                    _isTr ? 'Sıfırla' : 'Reset',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -904,24 +919,29 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             height: 38,
             borderRadius: 12,
             lipHeight: 2.6,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             reducedMotion: _save.reducedMotion,
             onTap: () => _loadChamber(
               OpticalChamberCatalog.dailyForDate(DateTime.now()),
               daily: true,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                const Icon(Icons.calendar_today_rounded, size: 14),
-                const SizedBox(width: 5),
-                Text(
-                  _isTr ? 'Günlük Devre' : 'Daily Circuit',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(Icons.calendar_today_rounded, size: 14),
+                  const SizedBox(width: 5),
+                  Text(
+                    _isTr ? 'Günlük Devre' : 'Daily Circuit',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -933,21 +953,26 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             height: 38,
             borderRadius: 12,
             lipHeight: 2.6,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             reducedMotion: _save.reducedMotion,
             onTap: _openChamberPicker,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                const Icon(Icons.grid_view_rounded, size: 14),
-                const SizedBox(width: 5),
-                Text(
-                  _isTr ? 'Tüm Odalar' : 'All Chambers',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(Icons.grid_view_rounded, size: 14),
+                  const SizedBox(width: 5),
+                  Text(
+                    _isTr ? 'Tüm Odalar' : 'All Chambers',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -998,14 +1023,18 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Text(
-                        _isTr
-                            ? 'Optik Odalar (4 Diyar • 40 Devre)'
-                            : 'Optical Chambers (4 Realms • 40 Circuits)',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
+                      Expanded(
+                        child: Text(
+                          _isTr
+                              ? 'Optik Odalar (4 Diyar • 40 Devre)'
+                              : 'Optical Chambers (4 Realms • 40 Circuits)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
                       IconButton(
