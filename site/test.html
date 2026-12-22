@@ -23,5 +23,7 @@ const apps=[
  {ad:'Bankometrik',ne:'Canlı futbol skorları',img:'test-icons/bankometrik.png',test:t+'com.bankometrik.app',hazir:true},
  {ad:'Harfino',ne:'Kelime düellosu',img:'test-icons/harfino.png',test:t+'com.dagcangames.harfino',hazir:false},
  {ad:'GettoLove (18+)',ne:'Sesli tanışma uygulaması',img:'test-icons/gettolove.png',test:t+'gettolove.io.android',hazir:true}];
+// #prismforge gibi bir adresle gelen, o uygulamayi en ustte gorur
+const sec=location.hash.slice(1);if(sec)apps.sort((x,y)=>y.img.includes(sec)-x.img.includes(sec));
 document.getElementById('apps').innerHTML=apps.map(a=>`<section class="app"><div class="top"><img src="${a.img}" alt=""><div><h2>${a.ad}</h2><p>${a.ne}</p></div></div>${a.hazir?`<a class="btn two" href="${a.test}">2. Testçi ol ve kur</a>`:'<p class="wait">Test linki yakında açılacak.</p>'}</section>`).join('');
 </script></body></html>
