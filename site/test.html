@@ -1,194 +1,27 @@
 <!DOCTYPE html>
-<html lang="tr">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Android Kapalı Test Katılımı — PRISM FORGE & BANKOMETRİK</title>
-  <meta name="description" content="PRISM FORGE 2.0 ve BANKOMETRİK: Canlı Skor Android Kapalı Test katılım rehberi. 2 adımda ücretsiz indirip 14 gün destek ol!" />
-  <style>
-    :root {
-      --bg: #070d1f;
-      --card: rgba(17, 28, 58, 0.88);
-      --border: rgba(56, 189, 248, 0.28);
-      --cyan: #22e8ff;
-      --emerald: #22e58b;
-      --gold: #ffe047;
-      --text: #f8fafc;
-      --muted: #cbd5e1;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: radial-gradient(circle at top, #132352 0%, #070d1f 65%);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 20px 14px 40px;
-      line-height: 1.5;
-    }
-    .wrap {
-      max-width: 480px;
-      margin: 0 auto;
-    }
-    .hero {
-      text-align: center;
-      margin-bottom: 18px;
-    }
-    .badge {
-      display: inline-block;
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      color: #a5faff;
-      background: rgba(34, 232, 255, 0.12);
-      border: 1px solid rgba(34, 232, 255, 0.45);
-      margin-bottom: 10px;
-    }
-    h1 {
-      font-size: 24px;
-      font-weight: 900;
-      letter-spacing: 0.4px;
-      margin-bottom: 6px;
-    }
-    .sub {
-      color: var(--muted);
-      font-size: 14px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px;
-      margin-bottom: 14px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-    }
-    .card.step1 {
-      border-color: rgba(255, 224, 71, 0.65);
-      background: linear-gradient(160deg, rgba(38, 34, 16, 0.85), rgba(17, 28, 58, 0.92));
-    }
-    .step-tag {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      margin-bottom: 8px;
-    }
-    .tag-gold { background: rgba(255, 224, 71, 0.18); color: var(--gold); }
-    .tag-cyan { background: rgba(34, 232, 255, 0.16); color: var(--cyan); }
-    .tag-emerald { background: rgba(34, 229, 139, 0.16); color: var(--emerald); }
-    h2 {
-      font-size: 17px;
-      font-weight: 800;
-      margin-bottom: 6px;
-    }
-    p {
-      font-size: 13.5px;
-      color: var(--muted);
-      margin-bottom: 12px;
-    }
-    .btn {
-      display: block;
-      width: 100%;
-      text-align: center;
-      text-decoration: none;
-      font-weight: 800;
-      font-size: 15px;
-      padding: 13px 16px;
-      border-radius: 13px;
-      margin-top: 8px;
-      transition: transform 0.12s ease, opacity 0.12s ease;
-    }
-    .btn:active { transform: scale(0.98); }
-    .btn-gold {
-      background: linear-gradient(135deg, #ffe047, #f59e0b);
-      color: #0b1120;
-    }
-    .btn-cyan {
-      background: linear-gradient(135deg, #22e8ff, #0284c7);
-      color: #041022;
-    }
-    .btn-emerald {
-      background: linear-gradient(135deg, #22e58b, #059669);
-      color: #031910;
-    }
-    .btn-outline {
-      background: rgba(255, 255, 255, 0.06);
-      color: #e2e8f0;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      font-size: 13.5px;
-      padding: 10px 14px;
-    }
-    .note {
-      font-size: 12px;
-      color: #fde68a;
-      margin-top: 10px;
-      margin-bottom: 0;
-    }
-    .footer-card {
-      text-align: center;
-      border-color: rgba(34, 229, 139, 0.4);
-    }
-    .handle {
-      margin-top: 16px;
-      text-align: center;
-      font-size: 12.5px;
-      color: #94a3b8;
-    }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="hero">
-      <div class="badge">ANDROID KAPALI TEST • 2 ADIMDA KATIL</div>
-      <h1>PRISM FORGE &amp; BANKOMETRİK</h1>
-      <p class="sub">Google Play'in "Uygulama kullanılamıyor" hatasını almamak için lütfen önce <strong>1. Adımı</strong> tamamlayın!</p>
-    </div>
-
-    <div class="card step1">
-      <span class="step-tag tag-gold">1. ADIM — ZORUNLU (5 SANİYE)</span>
-      <h2>Önce Google Test Grubuna Katıl</h2>
-      <p>Aşağıdaki butona dokunun ve açılan Google Groups sayfasında üstteki <strong>"Gruba katıl / Join group"</strong> butonuna tıklayın. Ardından bu sayfaya geri dönüp 2. adıma geçin.</p>
-      <a class="btn btn-gold" href="https://groups.google.com/g/testers-community" target="_blank" rel="noopener">
-        1️⃣ Test Grubuna Katıl (Google Groups)
-      </a>
-      <p class="note">⚠️ Google Grubuna katıldığınız Gmail hesabıyla Google Play Store hesabınızın aynı olmasına dikkat edin.</p>
-    </div>
-
-    <div class="card">
-      <span class="step-tag tag-cyan">2. ADIM — OYUN</span>
-      <h2>PRISM FORGE 2.0 (Optik Lazer Bulmacası)</h2>
-      <p>Aynaları 90° döndür, RGB lazerleri birleştir ve 40 optik odayı aydınlat!</p>
-      <a class="btn btn-cyan" href="https://play.google.com/apps/testing/com.dagcannural.prismforge" target="_blank" rel="noopener">
-        2️⃣ Test Kullanıcısı Ol &amp; İndir (PRISM FORGE)
-      </a>
-      <a class="btn btn-outline" href="https://play.google.com/store/apps/details?id=com.dagcannural.prismforge" target="_blank" rel="noopener">
-        Doğrudan Play Store Sayfasını Aç
-      </a>
-    </div>
-
-    <div class="card">
-      <span class="step-tag tag-emerald">2. ADIM — CANLI SKOR</span>
-      <h2>BANKOMETRİK: Canlı Skor</h2>
-      <p>Canlı maç skorları, anlık istatistikler ve fikstürler tek ekranda!</p>
-      <a class="btn btn-emerald" href="https://play.google.com/apps/testing/com.bankometrik.app" target="_blank" rel="noopener">
-        2️⃣ Test Kullanıcısı Ol &amp; İndir (BANKOMETRİK)
-      </a>
-      <a class="btn btn-outline" href="https://play.google.com/store/apps/details?id=com.bankometrik.app" target="_blank" rel="noopener">
-        Doğrudan Play Store Sayfasını Aç
-      </a>
-    </div>
-
-    <div class="card footer-card">
-      <span class="step-tag tag-emerald">3. ADIM — 14 GÜN DESTEK 🙏</span>
-      <h2>Günde 1 Kez Giriş Yapmanız Yeterli!</h2>
-      <p style="margin-bottom:0;">Google Play yayın onayı için uygulamaları telefonunuzda tutup <strong>14 gün boyunca günde sadece 1 kez</strong> açıp bakmanız çok büyük destek olacak. Destek olan herkese sonsuz teşekkürler! 🚀</p>
-    </div>
-
-    <div class="handle">Hazırlayan: <strong>@dagcaniko</strong></div>
-  </div>
-</body>
-</html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Android testine katıl · @dagcaniko</title>
+<meta name="description" content="Dört Android uygulamasının kapalı testine katılım adımları.">
+<style>
+*{box-sizing:border-box;margin:0}body{font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:#0d1226;color:#f5f7ff;line-height:1.5;padding:28px 16px 48px}
+main{max-width:480px;margin:auto}h1{font-size:28px;line-height:1.2}main>p{color:#c3cae6;margin:10px 0 20px}
+.app{background:#182040;border-radius:18px;padding:16px;margin-top:14px}.top{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.top img{width:60px;height:60px;border-radius:14px}h2{font-size:19px}.top p{color:#c3cae6;font-size:15px}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:700;padding:13px;border-radius:12px;margin-top:8px;color:#0d1226;background:#ffd24a}
+.btn.two{background:#5fe3a1}.wait{color:#ffd24a;font-size:15px}.note{font-size:15px}
+</style></head><body><main>
+<h1>Android testi için kurmanızı rica ederim</h1>
+<p>Önce gruba bir kez katıl, sonra istediğin uygulamaları kur. Play Store'da kullandığın Gmail hesabıyla gir.</p>
+<a class="btn" href="https://groups.google.com/g/testers-community">1. Test grubuna katıl</a>
+<div id="apps"></div>
+<p class="note" style="margin-top:18px">Uygulamaları 14 gün silmeden tut ve iki günde bir aç. Test linki açılmazsa gruba aynı hesapla katıldığını kontrol et. Takılırsan Instagram'dan @dagcaniko'ya yaz.</p>
+</main><script>
+// Harfino: Play Console'da testers-community grubu eklenince hazir:true yap
+const t='https://play.google.com/apps/testing/';
+const apps=[
+ {ad:'Prism Forge',ne:'Lazer bulmaca oyunu',img:'test-icons/prismforge.png',test:t+'com.dagcannural.prismforge',hazir:true},
+ {ad:'Bankometrik',ne:'Canlı futbol skorları',img:'test-icons/bankometrik.png',test:t+'com.bankometrik.app',hazir:true},
+ {ad:'Harfino',ne:'Kelime düellosu',img:'test-icons/harfino.png',test:t+'com.dagcangames.harfino',hazir:false},
+ {ad:'GettoLove (18+)',ne:'Sesli tanışma uygulaması',img:'test-icons/gettolove.png',test:t+'gettolove.io.android',hazir:true}];
+document.getElementById('apps').innerHTML=apps.map(a=>`<section class="app"><div class="top"><img src="${a.img}" alt=""><div><h2>${a.ad}</h2><p>${a.ne}</p></div></div>${a.hazir?`<a class="btn two" href="${a.test}">2. Testçi ol ve kur</a>`:'<p class="wait">Test linki yakında açılacak.</p>'}</section>`).join('');
+</script></body></html>
