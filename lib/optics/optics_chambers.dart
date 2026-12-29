@@ -1518,8 +1518,8 @@ class OpticalChamberCatalog {
         _k(3, 3): _wall(),
         _k(4, 3): _wall(),
         _k(5, 3): _wall(),
-        _k(2, 3): _portal(0), // Red bounces N into (2,3) -> exits (5,5) N -> R_yellow(5,1)
-        _k(5, 5): _portal(0),
+        _k(2, 3): _portal(0), // Red bounces N into (2,3) -> exits (5,2) N -> R_yellow(5,1)
+        _k(5, 2): _portal(0),
         _k(5, 1): _recv(LightColor.yellow),
       },
       solvedRotatables: <int, (OpticalTileKind, int)>{
