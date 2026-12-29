@@ -85,12 +85,15 @@ void main() {
       // Jump to Inventory Placement Chamber #41 via 120-Chamber Picker
       await tester.tap(find.byKey(const ValueKey<String>('chambers_button')));
       await tester.pumpAndSettle();
+      final tile41 = find.byKey(const ValueKey<String>('chamber_tile_41'));
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey<String>('chamber_tile_41')),
+        tile41,
         260,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.byKey(const ValueKey<String>('chamber_tile_41')));
+      await tester.ensureVisible(tile41);
+      await tester.pumpAndSettle();
+      await tester.tap(tile41);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey<String>('inventory_toolbelt_dock')),
