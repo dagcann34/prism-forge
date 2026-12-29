@@ -364,27 +364,47 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     return Scaffold(
       key: const ValueKey<String>('optics_game_scaffold'),
       backgroundColor: th.bgTop,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 450),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[th.bgTop, th.bgMid, th.bgBottom],
+      body: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          // Nano Banana Illustrated Realm Backdrop (graceful fallback if unavailable)
+          Positioned.fill(
+            child: Image.asset(
+              th.backdropAsset,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isWideStudio =
-                  constraints.maxWidth >= 810 && constraints.maxHeight >= 700;
-              if (isWideStudio) {
-                return _buildWideStudioLayout();
-              }
-              return _buildPhoneLayout();
-            },
+          // Smooth per-chamber color-tinted translucent veil for crisp laser contrast
+          Positioned.fill(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 450),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[
+                    th.bgTop.withValues(alpha: 0.70),
+                    th.bgMid.withValues(alpha: 0.56),
+                    th.bgBottom.withValues(alpha: 0.78),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWideStudio =
+                    constraints.maxWidth >= 810 && constraints.maxHeight >= 700;
+                if (isWideStudio) {
+                  return _buildWideStudioLayout();
+                }
+                return _buildPhoneLayout();
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1891,85 +1911,217 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   }
 
   void _openHowToPlay() {
+    var step = 0;
+    final steps = <({
+      IconData icon,
+      Color accent,
+      String titleTr,
+      String titleEn,
+      String bodyTr,
+      String bodyEn,
+      String tipTr,
+      String tipEn,
+    })>[
+      (
+        icon: Icons.flip_rounded,
+        accent: const Color(0xFF22E8FF),
+        titleTr: 'Aynalar & Işın Bölücüler',
+        titleEn: 'Mirrors & Beam Splitters',
+        bodyTr:
+            'Herhangi bir aynaya dokunarak 90° döndür ve lazer ışınını kristal hedeflere yönlendir. Yarı geçirgen Işın Bölücüler ışığı hem düz geçirir hem de 90° yansıtarak tek lazerle birden fazla hedefi yakmanı sağlar!',
+        bodyEn:
+            'Tap any Mirror to rotate it 90° and steer laser beams into crystal receivers. Half-silvered Beam Splitters transmit straight AND reflect 90° to power multiple crystals at once!',
+        tipTr: 'İpucu: Kristal alıcılar saydamdır — ışık içlerinden geçip arkadaki kristale ulaşabilir.',
+        tipEn: 'Tip: Crystal receivers are translucent — beams pass right through them to inline targets.',
+      ),
+      (
+        icon: Icons.construction_rounded,
+        accent: const Color(0xFF22E58B),
+        titleTr: 'Envanterden Parça Yerleştirme',
+        titleEn: 'Toolbelt Piece Placement',
+        bodyTr:
+            'Optik Mühendislik (#41+) ve ileri odalarda alttaki envanterden Ayna veya Bölücü seçip boş karelere kendin yerleştir! Yerleştirdiğin parçaya tekrar dokunarak açısını çevirebilir veya "Kaldır" ile envantere geri alabilirsin.',
+        bodyEn:
+            'In Optical Engineering (#41+) and advanced labs, pick a Mirror or Splitter from your dock and place it on any empty cell! Tap placed pieces to rotate, or use Pick Up to reclaim them.',
+        tipTr: 'İpucu: Yeşil çerçeveli parçalar senin yerleştirdiğin parçalardır.',
+        tipEn: 'Tip: Green-rimmed pieces mark the tools you placed from your dock.',
+      ),
+      (
+        icon: Icons.palette_rounded,
+        accent: const Color(0xFFFFE047),
+        titleTr: 'Gerçek RGB Işık Sentezi & Filtreler',
+        titleEn: 'True RGB Mixing & Filters',
+        bodyTr:
+            'Farklı renkli lazerleri aynı kristal alıcıda buluşturarak yeni renkler üret:\n• Kırmızı + Yeşil = Sarı\n• Kırmızı + Mavi = Eflatun\n• Yeşil + Mavi = Camgöbeği\n• Kırmızı + Yeşil + Mavi = Saf Beyaz!\nElmas şeklindeki Kromatik Filtreler içinden geçen ışını kendi rengine dönüştürür.',
+        bodyEn:
+            'Merge primary lasers inside a crystal receiver to synthesize new colors:\n• Red + Green = Yellow\n• Red + Blue = Magenta\n• Green + Blue = Cyan\n• Red + Green + Blue = Pure White!\nDiamond Chromatic Filters shift any passing beam to their wavelength.',
+        tipTr: 'İpucu: Tek bir Kırmızı lazeri bölücü ve filtrelerle Saf Beyaz ışığa dönüştürebilirsin!',
+        tipEn: 'Tip: Split one Red laser through Green & Blue filters to forge Pure White light!',
+      ),
+      (
+        icon: Icons.trip_origin_rounded,
+        accent: const Color(0xFFF04BFF),
+        titleTr: 'Kuantum Portallar & Tehlike Kristalleri',
+        titleEn: 'Quantum Portals & Hazard Crystals',
+        bodyTr:
+            'Dönen Kuantum Portallara giren lazer, duvarların ötesindeki eş portaldan aynı yönde çıkar! Ancak sivri Karanlık Tehlike Kristallerine tek bir ışın bile çarparsa devre kısa devre yapar — ışınları mutlaka etrafından dolaştır.',
+        bodyEn:
+            'Beams entering a spinning Quantum Portal teleport out of its twin in the same direction! Beware spiky Dark Hazard Crystals: hitting one triggers a short-circuit that blocks completion.',
+        tipTr: 'İpucu: Kısa devre uyarısı çıktığında kırmızı yanan tehlike kristalinden ışını uzaklaştır.',
+        tipEn: 'Tip: Whenever Short-Circuit triggers, deflect the beam away from the glowing red hazard.',
+      ),
+      (
+        icon: Icons.auto_awesome_rounded,
+        accent: const Color(0xFFFFD84D),
+        titleTr: '120 Oda, Gözlemevi & Sonsuz Lab',
+        titleEn: '120 Labs, Observatory & Endless Mode',
+        bodyTr:
+            '6 Diyar boyunca 120 benzersiz temalı odayı çöz, hamle limitli Boss Katedrallerini fethet ve 360 yıldız toplayarak Prizma Gözlemevi\'ndeki 6 Antik Anıtı aydınlat! Yıldız biriktirdikçe 4 özel Lazer Stili açılır; sınırsız seri için Sonsuz Lab seni bekliyor.',
+        bodyEn:
+            'Conquer 120 uniquely themed labs across 6 Realms, beat Move-Limited Boss Cathedrals, and collect 360 stars to illuminate all 6 Ancient Monuments in the Prism Observatory! Unlock 4 Laser Styles or test your streak in Endless Lab.',
+        tipTr: 'Hedef hamlede (Par) bitirerek her odadan 3★ kazanabilirsin!',
+        tipEn: 'Finish within Par moves to earn 3★ on every single chamber!',
+      ),
+    ];
+
     unawaited(
       showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF0F1B3D),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFF38BDF8)),
-          ),
-          title: Text(
-            _isTr ? 'Optik Lazer Rehberi (v2.1)' : 'Optical Laser Guide (v2.1)',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              _guideRow(
-                Icons.flip_rounded,
-                _isTr
-                    ? 'Aynalara dokunarak 90° döndür; envanter odalarında alttan parça seçip boş karelere yerleştir!'
-                    : 'Tap Mirrors to rotate 90°; in Engineering Labs, place tools from your dock!',
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final cur = steps[step];
+            return AlertDialog(
+              backgroundColor: const Color(0xFF0D1633),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+                side: BorderSide(color: cur.accent.withValues(alpha: 0.75), width: 1.5),
               ),
-              const SizedBox(height: 8),
-              _guideRow(
-                Icons.trip_origin_rounded,
-                _isTr
-                    ? 'Kuantum Portallar ışını duvarların ötesindeki eş portala ışınlar.'
-                    : 'Quantum Portals teleport beams across obsidian walls to their twin.',
+              title: Row(
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: cur.accent.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(cur.icon, color: cur.accent, size: 22),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          _isTr
+                              ? 'Optik Lazer Rehberi • Adım ${step + 1} / ${steps.length}'
+                              : 'Optical Guide • Step ${step + 1} / ${steps.length}',
+                          style: TextStyle(
+                            color: cur.accent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          _isTr ? cur.titleTr : cur.titleEn,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              _guideRow(
-                Icons.warning_amber_rounded,
-                _isTr
-                    ? 'Karanlık Tehlike Kristaline tek bir ışın bile çarparsa kısa devre olur!'
-                    : 'Never hit a Dark Hazard Crystal — it short-circuits the bench!',
-              ),
-              const SizedBox(height: 8),
-              _guideRow(
-                Icons.palette_rounded,
-                _isTr
-                    ? 'RGB Karışım: K+Y=Sarı, K+M=Eflatun, Y+M=Camgöbeği, K+Y+M=Beyaz!'
-                    : 'RGB Mixing: R+G=Yellow, R+B=Magenta, G+B=Cyan, R+G+B=White!',
-              ),
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(
-                _isTr ? 'Anladım' : 'Got It',
-                style: const TextStyle(
-                  color: Color(0xFF38BDF8),
-                  fontWeight: FontWeight.w900,
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      _isTr ? cur.bodyTr : cur.bodyEn,
+                      style: const TextStyle(
+                        color: Color(0xFFE2E8F0),
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: cur.accent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: cur.accent.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Text(
+                        _isTr ? cur.tipTr : cur.tipEn,
+                        style: TextStyle(
+                          color: cur.accent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        for (var i = 0; i < steps.length; i++)
+                          Container(
+                            width: i == step ? 20 : 7,
+                            height: 7,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                              color: i == step ? cur.accent : Colors.white24,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              actions: <Widget>[
+                if (step > 0)
+                  TextButton(
+                    key: const ValueKey<String>('guide_prev_button'),
+                    onPressed: () => setModalState(() => step--),
+                    child: Text(
+                      _isTr ? 'Geri' : 'Back',
+                      style: const TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                TextButton(
+                  key: const ValueKey<String>('guide_next_button'),
+                  onPressed: () {
+                    if (step < steps.length - 1) {
+                      setModalState(() => step++);
+                    } else {
+                      Navigator.of(ctx).pop();
+                    }
+                  },
+                  child: Text(
+                    step < steps.length - 1
+                        ? (_isTr ? 'İleri →' : 'Next →')
+                        : (_isTr ? 'Anladım!' : 'Got It!'),
+                    style: TextStyle(
+                      color: cur.accent,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
-    );
-  }
-
-  Widget _guideRow(IconData icon, String text) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Icon(icon, color: const Color(0xFF38BDF8), size: 18),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12.2),
-          ),
-        ),
-      ],
     );
   }
 }

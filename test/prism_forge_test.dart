@@ -54,14 +54,20 @@ void main() {
       expect(find.text('PRISM FORGE'), findsOneWidget);
       expect(find.textContaining('120 Optik Oda'), findsOneWidget);
 
-      // Open Optical Laser Guide from Launch Splash
+      // Open Interactive 5-Step Optical Laser Guide from Launch Splash
       await tester.tap(
         find.byKey(const ValueKey<String>('splash_how_to_play_button')),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Optik Lazer Rehberi'), findsOneWidget);
-      await tester.tap(find.text('Anladım'));
+      expect(find.textContaining('Adım 1 / 5'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('guide_next_button')));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Adım 2 / 5'), findsOneWidget);
+      // Step through remaining pages and close
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.byKey(const ValueKey<String>('guide_next_button')));
+        await tester.pumpAndSettle();
+      }
 
       // Enter the live Optical Laser Bench
       await tester.tap(
