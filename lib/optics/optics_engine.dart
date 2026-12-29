@@ -1,11 +1,13 @@
-/// Pure-Dart real-time RGB optical laser ray-tracing engine for PRISM FORGE 2.0.
+/// Pure-Dart real-time RGB optical laser ray-tracing engine for PRISM FORGE 2.1.
 ///
-/// Features:
-/// - True additive RGB light color mixing (Red, Green, Blue, Cyan, Magenta, Yellow, White)
-/// - Continuous ray-tracing with cycle detection across Mirrors (/ and \),
-///   Beam Splitters (T / +), Chromatic Filters (R/G/B), Obsidian Walls, and Crystal Receivers
-/// - Tap-to-rotate optical components + optional placeable toolbelt components
-/// - Deterministic canonical-solution hint engine & 1-3 star par scoring
+/// Supports:
+/// - True additive RGB light color mixing (Red, Green, Blue, Yellow, Magenta, Cyan, White)
+/// - Mirrors ('/' and '\'), Half-Silvered Beam Splitters, Chromatic Filters (R/G/B)
+/// - Quantum Portals (paired wormholes: entering Portal A exits Portal B in same direction)
+/// - Overload / Hazard Dark Crystals (short-circuit if hit by ANY beam!)
+/// - Inventory / Toolbelt Placement (place & pick up limited mirrors/splitters/filters on empty cells)
+/// - Move-Limited Boss Cathedrals (maxMoves budget + failure state)
+/// - Unlimited Undo, 1-3 Star Par Scoring, and Canonical Hint Engine (rotate OR place)
 library;
 
 import 'dart:collection';
@@ -128,10 +130,15 @@ enum OpticalTileKind {
   wall,
   emitter,
   receiver,
-  mirror, // orientation 0 = '/' (N<->E, S<->W), orientation 1 = '\' (N<->W, S<->E)
-  splitter, // orientation 0 = '/' half-mirror (passes straight + reflects 90°), 1 = '\' half-mirror
-  filter, // shifts any passing beam to `color`
+  mirror, // orientation 0 = '/', 1 = '\'
+  splitter, // orientation 0 = '/' half-mirror (straight + 90°), 1 = '\'
+  filter, // shifts passing beam wavelength to `color`
+  portal, // paired wormhole by `portalGroup` (0 = Cyan/Orange, 1 = Magenta/Gold)
+  hazard, // dark overload crystal: if hit by ANY beam, chamber short-circuits!
 }
+
+/// Placeable optical tool types in the player's inventory toolbelt.
+enum OpticalToolKind { mirror, splitter }
 
 class OpticalTile {
   const OpticalTile({
@@ -140,6 +147,8 @@ class OpticalTile {
     this.color = LightColor.none,
     this.direction = LightDir.east,
     this.locked = false,
+    this.portalGroup = 0,
+    this.playerPlaced = false,
   });
 
   final OpticalTileKind kind;
@@ -156,6 +165,12 @@ class OpticalTile {
   /// If true, the player cannot rotate or remove this tile.
   final bool locked;
 
+  /// Portal pair index (0 or 1).
+  final int portalGroup;
+
+  /// True when placed by the player from the inventory toolbelt (can be picked back up).
+  final bool playerPlaced;
+
   bool get isRotatable =>
       !locked &&
       (kind == OpticalTileKind.mirror || kind == OpticalTileKind.splitter);
@@ -168,6 +183,8 @@ class OpticalTile {
       color: color,
       direction: direction,
       locked: locked,
+      portalGroup: portalGroup,
+      playerPlaced: playerPlaced,
     );
   }
 }
@@ -191,11 +208,12 @@ class BeamSegment {
   final LightDir direction;
 }
 
-/// Complete real-time optical trace snapshot for rendering & win detection.
+/// Complete real-time optical trace snapshot for rendering & win/hazard detection.
 class OpticalTraceResult {
   const OpticalTraceResult({
     required this.segments,
     required this.receiverPower,
+    required this.triggeredHazards,
     required this.allReceiversSolved,
     required this.litReceiverCount,
     required this.totalReceiverCount,
@@ -205,9 +223,28 @@ class OpticalTraceResult {
 
   /// Key = y * 100 + x -> mixed incoming LightColor hitting that receiver.
   final Map<int, LightColor> receiverPower;
+
+  /// Set of `y * 100 + x` hazard cells currently overloaded by a beam.
+  final Set<int> triggeredHazards;
+
   final bool allReceiversSolved;
   final int litReceiverCount;
   final int totalReceiverCount;
+
+  bool get hasHazardShortCircuit => triggeredHazards.isNotEmpty;
+}
+
+/// Canonical solution entry for a rotatable or placeable tile.
+class SolutionPlacement {
+  const SolutionPlacement({
+    required this.kind,
+    required this.orientation,
+    this.requiresPlacement = false,
+  });
+
+  final OpticalTileKind kind;
+  final int orientation;
+  final bool requiresPlacement;
 }
 
 /// A single optical puzzle chamber specification.
@@ -224,10 +261,15 @@ class OpticalChamberSpec {
     required this.parMoves,
     required this.tiles,
     required this.solutionOrientations,
+    this.solutionPlacements = const <int, SolutionPlacement>{},
+    this.inventory = const <OpticalToolKind, int>{},
+    this.maxMoves,
+    this.isBoss = false,
+    this.themeIndex = 0,
   });
 
   final int id;
-  final int realmIndex; // 0..3
+  final int realmIndex; // 0..5
   final String titleTr;
   final String titleEn;
   final String subtitleTr;
@@ -239,24 +281,55 @@ class OpticalChamberSpec {
   /// Initial tile map: key = y * 100 + x.
   final Map<int, OpticalTile> tiles;
 
-  /// Canonical target orientation (0 or 1) for every rotatable tile (key = y * 100 + x).
+  /// Canonical target orientation (0 or 1) for every rotatable tile already on board.
   final Map<int, int> solutionOrientations;
+
+  /// Canonical placements for inventory-based chambers (key = y * 100 + x).
+  final Map<int, SolutionPlacement> solutionPlacements;
+
+  /// Initial inventory counts for placeable optical tools.
+  final Map<OpticalToolKind, int> inventory;
+
+  /// Optional move limit (Boss Cathedrals). Null means unlimited moves.
+  final int? maxMoves;
+
+  /// Whether this chamber is a Realm Finale Boss Cathedral.
+  final bool isBoss;
+
+  /// Distinct visual theme index (0..11) for this chamber.
+  final int themeIndex;
+
+  bool get hasInventory =>
+      inventory.values.any((count) => count > 0) ||
+      solutionPlacements.isNotEmpty;
 }
 
-/// Hint suggestion pointing to the next rotatable optical tile to adjust.
+/// Hint suggestion pointing to the next cell to tap or place a tool on.
 class OpticalHint {
   const OpticalHint({
     required this.x,
     required this.y,
     required this.targetOrientation,
+    this.toolToPlace,
   });
 
   final int x;
   final int y;
   final int targetOrientation;
+  final OpticalToolKind? toolToPlace;
 }
 
-/// Live mutable session for a single Optical Chamber with unlimited Undo.
+class _OpticsSnapshot {
+  const _OpticsSnapshot({
+    required this.grid,
+    required this.inventory,
+  });
+
+  final List<List<OpticalTile>> grid;
+  final Map<OpticalToolKind, int> inventory;
+}
+
+/// Live mutable session for a single Optical Chamber with unlimited Undo & Inventory.
 class OpticsEngine {
   OpticsEngine({required OpticalChamberSpec chamber}) : _chamber = chamber {
     reset();
@@ -264,7 +337,8 @@ class OpticsEngine {
 
   OpticalChamberSpec _chamber;
   late List<List<OpticalTile>> _grid;
-  final List<List<List<OpticalTile>>> _history = <List<List<OpticalTile>>>[];
+  late Map<OpticalToolKind, int> _inventory;
+  final List<_OpticsSnapshot> _history = <_OpticsSnapshot>[];
   int _moves = 0;
   late OpticalTraceResult _trace;
 
@@ -272,9 +346,18 @@ class OpticsEngine {
   int get width => _chamber.width;
   int get height => _chamber.height;
   int get moves => _moves;
+  int? get maxMoves => _chamber.maxMoves;
+  int? get movesRemaining =>
+      _chamber.maxMoves == null ? null : (_chamber.maxMoves! - _moves);
   bool get canUndo => _history.isNotEmpty;
   OpticalTraceResult get trace => _trace;
   bool get isSolved => _trace.allReceiversSolved;
+  bool get isOutOfMoves =>
+      !isSolved && _chamber.maxMoves != null && _moves >= _chamber.maxMoves!;
+  Map<OpticalToolKind, int> get inventory =>
+      Map<OpticalToolKind, int>.unmodifiable(_inventory);
+
+  int remainingToolCount(OpticalToolKind tool) => _inventory[tool] ?? 0;
 
   OpticalTile tileAt(int x, int y) => _grid[y][x];
 
@@ -293,31 +376,78 @@ class OpticsEngine {
             const OpticalTile(kind: OpticalTileKind.empty),
       ),
     );
+    _inventory = Map<OpticalToolKind, int>.from(_chamber.inventory);
     _history.clear();
     _moves = 0;
     _trace = traceGrid(_grid);
   }
 
-  /// Taps a rotatable mirror or splitter to rotate it 90 degrees.
-  /// Returns true if the tile was rotated.
-  bool tapTile(int x, int y) {
+  void _pushHistory() {
+    _history.add(
+      _OpticsSnapshot(
+        grid: <List<OpticalTile>>[
+          for (final row in _grid) List<OpticalTile>.from(row),
+        ],
+        inventory: Map<OpticalToolKind, int>.from(_inventory),
+      ),
+    );
+  }
+
+  /// Taps a cell on the optical bench:
+  /// - If `selectedTool` is non-null and cell is empty (and inventory has stock), places it!
+  /// - Otherwise if cell is rotatable, rotates it 90°!
+  /// Returns true if the board changed.
+  bool tapTile(int x, int y, {OpticalToolKind? selectedTool}) {
+    if (isSolved || isOutOfMoves) return false;
     if (x < 0 || x >= width || y < 0 || y >= height) return false;
     final tile = _grid[y][x];
+
+    if (tile.kind == OpticalTileKind.empty && selectedTool != null) {
+      final stock = _inventory[selectedTool] ?? 0;
+      if (stock <= 0) return false;
+      _pushHistory();
+      _inventory[selectedTool] = stock - 1;
+      _grid[y][x] = OpticalTile(
+        kind: selectedTool == OpticalToolKind.mirror
+            ? OpticalTileKind.mirror
+            : OpticalTileKind.splitter,
+        orientation: 0,
+        playerPlaced: true,
+      );
+      _moves++;
+      _trace = traceGrid(_grid);
+      return true;
+    }
+
     if (!tile.isRotatable) return false;
-    _history.add(
-      <List<OpticalTile>>[
-        for (final row in _grid) List<OpticalTile>.from(row),
-      ],
-    );
+    _pushHistory();
     _grid[y][x] = tile.rotated();
     _moves++;
     _trace = traceGrid(_grid);
     return true;
   }
 
+  /// Picks up a player-placed optical piece and returns it to the toolbelt inventory.
+  bool removePlacedTile(int x, int y) {
+    if (isSolved) return false;
+    if (x < 0 || x >= width || y < 0 || y >= height) return false;
+    final tile = _grid[y][x];
+    if (!tile.playerPlaced) return false;
+    final tool = tile.kind == OpticalTileKind.splitter
+        ? OpticalToolKind.splitter
+        : OpticalToolKind.mirror;
+    _pushHistory();
+    _grid[y][x] = const OpticalTile(kind: OpticalTileKind.empty);
+    _inventory[tool] = (_inventory[tool] ?? 0) + 1;
+    _trace = traceGrid(_grid);
+    return true;
+  }
+
   bool undo() {
     if (_history.isEmpty) return false;
-    _grid = _history.removeLast();
+    final prev = _history.removeLast();
+    _grid = prev.grid;
+    _inventory = prev.inventory;
     if (_moves > 0) _moves--;
     _trace = traceGrid(_grid);
     return true;
@@ -330,8 +460,36 @@ class OpticsEngine {
     return 1;
   }
 
-  /// Returns the next rotatable tile whose orientation differs from canonical solution.
+  /// Returns the next cell to place or rotate to match the canonical solution.
   OpticalHint? nextHint() {
+    // 1. Check inventory placements first
+    for (final entry in _chamber.solutionPlacements.entries) {
+      final y = entry.key ~/ 100;
+      final x = entry.key % 100;
+      if (y < 0 || y >= height || x < 0 || x >= width) continue;
+      final current = _grid[y][x];
+      final target = entry.value;
+      if (current.kind != target.kind) {
+        final tool = target.kind == OpticalTileKind.splitter
+            ? OpticalToolKind.splitter
+            : OpticalToolKind.mirror;
+        return OpticalHint(
+          x: x,
+          y: y,
+          targetOrientation: target.orientation,
+          toolToPlace: tool,
+        );
+      }
+      if (current.orientation != target.orientation) {
+        return OpticalHint(
+          x: x,
+          y: y,
+          targetOrientation: target.orientation,
+        );
+      }
+    }
+
+    // 2. Check board rotatable orientations
     for (final entry in _chamber.solutionOrientations.entries) {
       final y = entry.key ~/ 100;
       final x = entry.key % 100;
@@ -347,6 +505,37 @@ class OpticsEngine {
 
   /// Applies the canonical solution directly (used for engine verification tests).
   void applyCanonicalSolution() {
+    // Remove any misplaced player tiles first
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        if (_grid[y][x].playerPlaced) {
+          final t = _grid[y][x];
+          final tool = t.kind == OpticalTileKind.splitter
+              ? OpticalToolKind.splitter
+              : OpticalToolKind.mirror;
+          _inventory[tool] = (_inventory[tool] ?? 0) + 1;
+          _grid[y][x] = const OpticalTile(kind: OpticalTileKind.empty);
+        }
+      }
+    }
+
+    for (final entry in _chamber.solutionPlacements.entries) {
+      final y = entry.key ~/ 100;
+      final x = entry.key % 100;
+      final p = entry.value;
+      final tool = p.kind == OpticalTileKind.splitter
+          ? OpticalToolKind.splitter
+          : OpticalToolKind.mirror;
+      if ((_inventory[tool] ?? 0) > 0) {
+        _inventory[tool] = _inventory[tool]! - 1;
+      }
+      _grid[y][x] = OpticalTile(
+        kind: p.kind,
+        orientation: p.orientation,
+        playerPlaced: true,
+      );
+    }
+
     for (final entry in _chamber.solutionOrientations.entries) {
       final y = entry.key ~/ 100;
       final x = entry.key % 100;
@@ -358,21 +547,25 @@ class OpticsEngine {
           color: tile.color,
           direction: tile.direction,
           locked: tile.locked,
+          portalGroup: tile.portalGroup,
+          playerPlaced: tile.playerPlaced,
         );
       }
     }
     _trace = traceGrid(_grid);
   }
 
-  /// Pure deterministic real-time ray tracer with cycle protection & RGB color mixing.
+  /// Pure deterministic real-time ray tracer with cycle protection, RGB mixing,
+  /// Quantum Portals, and Overload Hazard detection.
   static OpticalTraceResult traceGrid(List<List<OpticalTile>> grid) {
     final h = grid.length;
     final w = h == 0 ? 0 : grid[0].length;
     final segments = <BeamSegment>[];
     final receiverPower = <int, LightColor>{};
+    final triggeredHazards = <int>{};
+    final portalsByGroup = <int, List<(int, int)>>{};
     var totalReceivers = 0;
 
-    // Queue entries: (x, y, dir, colorMask)
     final queue = Queue<(int, int, LightDir, int)>();
     final visited = <int>{};
 
@@ -384,6 +577,10 @@ class OpticsEngine {
           receiverPower[y * 100 + x] = LightColor.none;
         } else if (t.kind == OpticalTileKind.emitter && !t.color.isNone) {
           queue.add((x, y, t.direction, t.color.mask));
+        } else if (t.kind == OpticalTileKind.portal) {
+          portalsByGroup
+              .putIfAbsent(t.portalGroup, () => <(int, int)>[])
+              .add((x, y));
         }
       }
     }
@@ -409,7 +606,6 @@ class OpticsEngine {
           continue;
         }
 
-        // Hit a non-empty optical element at (cx, cy).
         segments.add(
           BeamSegment(
             fromX: sx,
@@ -426,12 +622,14 @@ class OpticsEngine {
           case OpticalTileKind.emitter:
             break;
 
+          case OpticalTileKind.hazard:
+            triggeredHazards.add(cy * 100 + cx);
+
           case OpticalTileKind.receiver:
             final key = cy * 100 + cx;
             receiverPower[key] = (receiverPower[key] ?? LightColor.none).mix(
               beamColor,
             );
-            // Receivers are translucent crystal lenses: light passes through to allow inline chaining!
             enqueue(cx, cy, dir, mask);
 
           case OpticalTileKind.mirror:
@@ -439,15 +637,23 @@ class OpticsEngine {
             enqueue(cx, cy, reflected, mask);
 
           case OpticalTileKind.splitter:
-            // Half-silvered prism splitter: transmits straight AND reflects 90°!
             enqueue(cx, cy, dir, mask);
             final reflected = _reflect(dir, tile.orientation);
             enqueue(cx, cy, reflected, mask);
 
           case OpticalTileKind.filter:
-            // Chromatic filter shifts passing light wavelength to tile.color.
             if (!tile.color.isNone) {
               enqueue(cx, cy, dir, tile.color.mask);
+            }
+
+          case OpticalTileKind.portal:
+            final pair = portalsByGroup[tile.portalGroup];
+            if (pair != null && pair.length >= 2) {
+              for (final (px, py) in pair) {
+                if (px != cx || py != cy) {
+                  enqueue(px, py, dir, mask);
+                }
+              }
             }
 
           case OpticalTileKind.empty:
@@ -456,7 +662,6 @@ class OpticsEngine {
         break;
       }
 
-      // If beam exited the board boundary, draw segment to the edge.
       if (cx < 0 || cx >= w || cy < 0 || cy >= h) {
         segments.add(
           BeamSegment(
@@ -487,17 +692,16 @@ class OpticsEngine {
     return OpticalTraceResult(
       segments: segments,
       receiverPower: receiverPower,
-      allReceiversSolved: totalReceivers > 0 && litCount == totalReceivers,
+      triggeredHazards: triggeredHazards,
+      allReceiversSolved:
+          totalReceivers > 0 &&
+          litCount == totalReceivers &&
+          triggeredHazards.isEmpty,
       litReceiverCount: litCount,
       totalReceiverCount: totalReceivers,
     );
   }
 
-  /// Mirror reflection table:
-  /// orientation 0 = '/' (bottom-left to top-right):
-  ///   east -> north, north -> east, west -> south, south -> west
-  /// orientation 1 = '\' (top-left to bottom-right):
-  ///   east -> south, south -> east, west -> north, north -> west
   static LightDir _reflect(LightDir incoming, int orientation) {
     if (orientation == 0) {
       switch (incoming) {

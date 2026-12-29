@@ -1,7 +1,12 @@
-/// 60fps real-time RGB optical laser workbench CustomPainter for PRISM FORGE 2.0.
-/// Renders multi-layer glowing laser beams with traveling photon pulses,
-/// beveled emitters, rotatable mirrors, half-silvered prism splitters,
-/// chromatic filters, obsidian barriers, and reactive crystal receivers.
+/// High-craft 60fps real-time RGB Optical Laser & Mirror CustomPainter for PRISM FORGE 2.1.
+///
+/// Renders:
+/// - Per-chamber lush themed optical workbench (12 distinct themes)
+/// - 4 unlockable Laser Beam Styles (Classic Neon, Golden Alchemy, Aurora Veil, Quantum Plasma)
+/// - Quantum Wormhole Portals (paired rotating vortex rings)
+/// - Overload Hazard Dark Crystals (pulsing crimson short-circuit warning sparks)
+/// - Player-placed inventory piece indicators
+/// - Radiant Victory Showcase Animation (beam surge + expanding receiver shockwaves + prism sparkles!)
 library;
 
 import 'dart:math' as math;
@@ -10,327 +15,384 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../optics/optics_engine.dart';
-
-Color colorForLight(LightColor c) {
-  switch (c.mask) {
-    case 1:
-      return const Color(0xFFFF3B6B); // Vivid Laser Red
-    case 2:
-      return const Color(0xFF22E58B); // Vivid Laser Green
-    case 3:
-      return const Color(0xFFFFE047); // Additive Yellow (R+G)
-    case 4:
-      return const Color(0xFF3B9BFF); // Vivid Laser Blue
-    case 5:
-      return const Color(0xFFF04BFF); // Additive Magenta (R+B)
-    case 6:
-      return const Color(0xFF22E8FF); // Additive Cyan (G+B)
-    case 7:
-      return const Color(0xFFFFFFFF); // Pure White (R+G+B)
-    default:
-      return const Color(0xFF64748B);
-  }
-}
+import '../../optics/optics_themes.dart';
 
 class OpticsBoardPainter extends CustomPainter {
   const OpticsBoardPainter({
     required this.engine,
+    required this.theme,
+    required this.beamStyle,
     required this.phase,
     required this.reducedMotion,
     this.hint,
     this.lastTappedCell,
+    this.victoryProgress = 0.0,
   });
 
   final OpticsEngine engine;
-  final double phase;
+  final OpticalChamberTheme theme;
+  final LaserBeamStyle beamStyle;
+  final double phase; // 0..1 continuous animation loop
   final bool reducedMotion;
   final OpticalHint? hint;
   final (int, int)? lastTappedCell;
+  final double victoryProgress; // 0..1 celebratory board showcase animation
 
-  static const double pad = 12.0;
+  static const double pad = 10.0;
+
+  static Color rgbColorFor(LightColor c) {
+    switch (c.mask) {
+      case 1:
+        return const Color(0xFFFF3860);
+      case 2:
+        return const Color(0xFF22E58B);
+      case 3:
+        return const Color(0xFFFFE047);
+      case 4:
+        return const Color(0xFF3B9BFF);
+      case 5:
+        return const Color(0xFFF04BFF);
+      case 6:
+        return const Color(0xFF22E8FF);
+      case 7:
+        return const Color(0xFFFFFFFF);
+      default:
+        return const Color(0xFF64748B);
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = engine.width;
     final h = engine.height;
-    final cellW = (size.width - pad * 2) / w;
-    final cellH = (size.height - pad * 2) / h;
-    final cell = math.min(cellW, cellH);
-    final boardW = cell * w;
-    final boardH = cell * h;
-    final ox = (size.width - boardW) / 2.0;
-    final oy = (size.height - boardH) / 2.0;
-
-    final benchRect = Rect.fromLTWH(
-      ox - 8,
-      oy - 8,
-      boardW + 16,
-      boardH + 16,
+    final cell = math.min(
+      (size.width - pad * 2) / w,
+      (size.height - pad * 2) / h,
     );
-    final benchRRect = RRect.fromRectAndRadius(
-      benchRect,
-      const Radius.circular(20),
-    );
+    final ox = (size.width - cell * w) / 2.0;
+    final oy = (size.height - cell * h) / 2.0;
+    final boardRect = Rect.fromLTWH(ox, oy, cell * w, cell * h);
 
-    // 1. Dark Obsidian Precision Optical Workbench surface & glowing rim.
-    canvas.drawRRect(
-      benchRRect,
+    // 1. Lush Per-Chamber Themed Optical Workbench Surface
+    final rrect = RRect.fromRectAndRadius(boardRect, const Radius.circular(20));
+    canvas.drawRRect(rrect, Paint()..color = theme.boardSurface);
+
+    // Center ambient theme aura + subtle prismatic sheen
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.drawCircle(
+      boardRect.center,
+      boardRect.shortestSide * 0.62,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+        ..shader = RadialGradient(
           colors: <Color>[
-            Color(0xFF0A1228),
-            Color(0xFF0D1B38),
-            Color(0xFF091124),
+            theme.boardCenterGlow.withValues(
+              alpha: 0.24 + 0.14 * victoryProgress,
+            ),
+            theme.secondaryAccent.withValues(alpha: 0.08),
+            Colors.transparent,
           ],
-        ).createShader(benchRect),
-    );
-    canvas.drawRRect(
-      benchRRect,
-      Paint()
-        ..color = engine.isSolved
-            ? const Color(0xFF34E870).withValues(alpha: 0.85)
-            : const Color(0xFF38BDF8).withValues(alpha: 0.42)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = engine.isSolved ? 3.0 : 1.8,
+        ).createShader(
+          Rect.fromCircle(
+            center: boardRect.center,
+            radius: boardRect.shortestSide * 0.62,
+          ),
+        ),
     );
 
-    // 2. Subtle precision laser-etched optical grid & calibration dots.
+    // Subtle decorative corner prism rays for rich chamber character
+    final cornerRayPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: <Color>[
+          theme.accent.withValues(alpha: 0.09),
+          Colors.transparent,
+          theme.secondaryAccent.withValues(alpha: 0.07),
+        ],
+      ).createShader(boardRect);
+    canvas.drawRect(boardRect, cornerRayPaint);
+    canvas.restore();
+
+    // Glowing themed board border (pulses bright emerald/gold during victory!)
+    final borderColor = victoryProgress > 0
+        ? Color.lerp(
+            theme.accent,
+            const Color(0xFF22E58B),
+            victoryProgress.clamp(0.0, 1.0),
+          )!
+        : (engine.trace.hasHazardShortCircuit
+            ? const Color(0xFFFF3860)
+            : theme.accent.withValues(alpha: 0.55));
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = victoryProgress > 0 ? 2.8 : 1.8
+        ..color = borderColor,
+    );
+
+    // 2. Subtle precision workbench grid lines & micro-dots
     final gridPaint = Paint()
-      ..color = const Color(0xFF38BDF8).withValues(alpha: 0.11)
+      ..color = theme.gridLine.withValues(alpha: 0.15)
       ..strokeWidth = 1.0;
-    for (var y = 0; y <= h; y++) {
-      final py = oy + y * cell;
-      canvas.drawLine(Offset(ox, py), Offset(ox + boardW, py), gridPaint);
+    for (var x = 1; x < w; x++) {
+      final lx = ox + x * cell;
+      canvas.drawLine(Offset(lx, oy), Offset(lx, oy + h * cell), gridPaint);
     }
-    for (var x = 0; x <= w; x++) {
-      final px = ox + x * cell;
-      canvas.drawLine(Offset(px, oy), Offset(px, oy + boardH), gridPaint);
+    for (var y = 1; y < h; y++) {
+      final ly = oy + y * cell;
+      canvas.drawLine(Offset(ox, ly), Offset(ox + w * cell, ly), gridPaint);
     }
+    final dotPaint = Paint()..color = theme.gridLine.withValues(alpha: 0.28);
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
-        final cx = ox + (x + 0.5) * cell;
-        final cy = oy + (y + 0.5) * cell;
         canvas.drawCircle(
-          Offset(cx, cy),
+          Offset(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell),
           1.4,
-          Paint()..color = const Color(0xFF7DD3FC).withValues(alpha: 0.18),
+          dotPaint,
         );
       }
     }
 
-    // 3. Real-time Multi-Layer Glowing Laser Beams (clipped cleanly to optical bench).
+    // 3. Draw all live laser beams FIRST (behind optical fixtures)
     canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(
-      Rect.fromLTWH(ox, oy, boardW, boardH),
-      const Radius.circular(12),
-    ));
-
+    canvas.clipRRect(rrect);
     final trace = engine.trace;
-    final pulse = reducedMotion
-        ? 0.85
-        : 0.72 + 0.28 * math.sin(phase * math.pi * 6).abs();
-
-    for (var i = 0; i < trace.segments.length; i++) {
-      final seg = trace.segments[i];
-      final p1 = Offset(
-        ox + (seg.fromX + 0.5) * cell,
-        oy + (seg.fromY + 0.5) * cell,
-      );
-      final p2 = Offset(
-        ox + (seg.toX + 0.5) * cell,
-        oy + (seg.toY + 0.5) * cell,
-      );
-      final col = colorForLight(seg.color);
-
-      // Wide outer bloom
-      canvas.drawLine(
-        p1,
-        p2,
-        Paint()
-          ..color = col.withValues(alpha: 0.22 * pulse)
-          ..strokeWidth = math.max(12.0, cell * 0.30)
-          ..strokeCap = StrokeCap.round,
-      );
-      // Mid luminous beam
-      canvas.drawLine(
-        p1,
-        p2,
-        Paint()
-          ..color = col.withValues(alpha: 0.78)
-          ..strokeWidth = math.max(5.5, cell * 0.12)
-          ..strokeCap = StrokeCap.round,
-      );
-      // Hot white laser core
-      canvas.drawLine(
-        p1,
-        p2,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.94)
-          ..strokeWidth = math.max(2.0, cell * 0.045)
-          ..strokeCap = StrokeCap.round,
-      );
-
-      // Traveling photon bead along beam direction
-      final dist = (p2 - p1).distance;
-      if (dist > cell * 0.4) {
-        final t = reducedMotion ? 0.5 : (phase * 2.4 + i * 0.19) % 1.0;
-        final photon = Offset.lerp(p1, p2, t)!;
-        canvas.drawCircle(
-          photon,
-          math.max(3.4, cell * 0.08),
-          Paint()..color = Colors.white.withValues(alpha: 0.95),
-        );
-      }
+    for (final seg in trace.segments) {
+      _drawLaserBeam(canvas, seg, ox, oy, cell);
     }
     canvas.restore();
 
-    // 4. Optical Components (Walls, Emitters, Receivers, Mirrors, Splitters, Filters).
+    // 4. Draw optical tiles on top of beams
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
         final tile = engine.tileAt(x, y);
         if (tile.kind == OpticalTileKind.empty) continue;
-        final rect = Rect.fromLTWH(ox + x * cell, oy + y * cell, cell, cell);
-        final center = rect.center;
-
+        final center = Offset(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell);
+        final key = y * 100 + x;
         switch (tile.kind) {
           case OpticalTileKind.wall:
-            _paintWall(canvas, rect);
+            _drawWall(canvas, center, cell);
           case OpticalTileKind.emitter:
-            _paintEmitter(canvas, rect, tile);
+            _drawEmitter(canvas, center, cell, tile);
           case OpticalTileKind.receiver:
-            final incoming = trace.receiverPower[y * 100 + x] ?? LightColor.none;
-            _paintReceiver(canvas, rect, tile.color, incoming, pulse);
+            final power = trace.receiverPower[key] ?? LightColor.none;
+            _drawReceiver(canvas, center, cell, tile.color, power);
           case OpticalTileKind.mirror:
-            _paintMirror(canvas, rect, tile.orientation);
+            _drawMirror(canvas, center, cell, tile);
           case OpticalTileKind.splitter:
-            _paintSplitter(canvas, rect, tile.orientation, pulse);
+            _drawSplitter(canvas, center, cell, tile);
           case OpticalTileKind.filter:
-            _paintFilter(canvas, rect, tile.color);
+            _drawFilter(canvas, center, cell, tile.color);
+          case OpticalTileKind.portal:
+            _drawPortal(canvas, center, cell, tile.portalGroup);
+          case OpticalTileKind.hazard:
+            final tripped = trace.triggeredHazards.contains(key);
+            _drawHazard(canvas, center, cell, tripped);
           case OpticalTileKind.empty:
             break;
         }
+      }
+    }
 
-        // Highlight active Hint tile with pulsing golden ring!
-        final hnt = hint;
-        if (hnt != null && hnt.x == x && hnt.y == y) {
+    // 5. Highlight hinted cell with pulsing gold halo
+    if (hint != null) {
+      final hc = Offset(
+        ox + (hint!.x + 0.5) * cell,
+        oy + (hint!.y + 0.5) * cell,
+      );
+      final pulse = reducedMotion
+          ? 0.85
+          : 0.55 + 0.45 * math.sin(phase * math.pi * 4);
+      canvas.drawCircle(
+        hc,
+        cell * 0.46,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..color = const Color(0xFFFFE047).withValues(alpha: pulse),
+      );
+    }
+
+    // 6. Subtle tap feedback ring
+    if (lastTappedCell != null && victoryProgress == 0) {
+      final (tx, ty) = lastTappedCell!;
+      final tc = Offset(ox + (tx + 0.5) * cell, oy + (ty + 0.5) * cell);
+      canvas.drawCircle(
+        tc,
+        cell * 0.44,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = theme.accent.withValues(alpha: 0.40),
+      );
+    }
+
+    // 7. VICTORY SHOWCASE ANIMATION — Radiant Shockwaves & Prism Sparkles!
+    if (victoryProgress > 0.0) {
+      canvas.save();
+      canvas.clipRRect(rrect);
+      _drawVictoryShowcase(canvas, boardRect, ox, oy, cell, w, h);
+      canvas.restore();
+    }
+  }
+
+  void _drawLaserBeam(
+    Canvas canvas,
+    BeamSegment seg,
+    double ox,
+    double oy,
+    double cell,
+  ) {
+    final p1 = Offset(ox + (seg.fromX + 0.5) * cell, oy + (seg.fromY + 0.5) * cell);
+    final p2 = Offset(ox + (seg.toX + 0.5) * cell, oy + (seg.toY + 0.5) * cell);
+    final c = rgbColorFor(seg.color);
+    final surge = 1.0 + 0.55 * math.sin(victoryProgress * math.pi);
+    final scale = beamStyle.outerWidthScale * surge;
+
+    // Layer 1: Wide outer bloom
+    canvas.drawLine(
+      p1,
+      p2,
+      Paint()
+        ..color = c.withValues(alpha: (0.28 + 0.16 * victoryProgress).clamp(0.0, 0.65))
+        ..strokeWidth = cell * 0.28 * scale
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+    );
+    // Layer 2: Mid saturated beam
+    canvas.drawLine(
+      p1,
+      p2,
+      Paint()
+        ..color = c.withValues(alpha: 0.88)
+        ..strokeWidth = cell * 0.12 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+    // Layer 3: White-hot plasma core (tinted by LaserBeamStyle)
+    canvas.drawLine(
+      p1,
+      p2,
+      Paint()
+        ..color = beamStyle.coreTint.withValues(alpha: 0.94)
+        ..strokeWidth = cell * 0.048 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Layer 4: Traveling photon beads along the beam
+    final dist = (p2 - p1).distance;
+    if (dist > 8) {
+      final count = math.max(1, (dist / (cell * 1.35)).floor());
+      final speedBoost = victoryProgress > 0 ? 2.5 : 1.0;
+      for (var i = 0; i < count; i++) {
+        final t = ((phase * 3.0 * speedBoost) + (i / count)) % 1.0;
+        final pos = Offset.lerp(p1, p2, t)!;
+        if (beamStyle.photonShape == 'diamond') {
+          final r = cell * 0.075;
+          final path = Path()
+            ..moveTo(pos.dx, pos.dy - r)
+            ..lineTo(pos.dx + r, pos.dy)
+            ..lineTo(pos.dx, pos.dy + r)
+            ..lineTo(pos.dx - r, pos.dy)
+            ..close();
+          canvas.drawPath(path, Paint()..color = beamStyle.coreTint);
+        } else {
           canvas.drawCircle(
-            center,
-            cell * 0.46,
-            Paint()
-              ..color = const Color(0xFFFFE047).withValues(alpha: 0.92 * pulse)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 3.2,
+            pos,
+            cell * (beamStyle.photonShape == 'plasma' ? 0.078 : 0.06),
+            Paint()..color = beamStyle.coreTint.withValues(alpha: 0.92),
           );
         }
       }
     }
   }
 
-  void _paintWall(Canvas canvas, Rect rect) {
-    final inner = rect.deflate(rect.width * 0.12);
-    final rr = RRect.fromRectAndRadius(inner, Radius.circular(rect.width * 0.18));
+  void _drawWall(Canvas canvas, Offset c, double cell) {
+    final s = cell * 0.78;
+    final rect = Rect.fromCenter(center: c, width: s, height: s);
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(cell * 0.16));
     canvas.drawRRect(
       rr,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFF334155), Color(0xFF1E293B)],
-        ).createShader(inner),
+          colors: <Color>[Color(0xFF334155), Color(0xFF0F172A)],
+        ).createShader(rect),
     );
     canvas.drawRRect(
       rr,
       Paint()
-        ..color = const Color(0xFF64748B).withValues(alpha: 0.65)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
+        ..strokeWidth = 1.6
+        ..color = theme.gridLine.withValues(alpha: 0.45),
     );
+    final inner = s * 0.24;
     final xPaint = Paint()
-      ..color = const Color(0xFF94A3B8).withValues(alpha: 0.32)
-      ..strokeWidth = 1.4;
-    canvas.drawLine(inner.topLeft.translate(6, 6), inner.bottomRight.translate(-6, -6), xPaint);
-    canvas.drawLine(inner.topRight.translate(-6, 6), inner.bottomLeft.translate(6, -6), xPaint);
+      ..color = const Color(0xFF64748B).withValues(alpha: 0.45)
+      ..strokeWidth = 1.6;
+    canvas.drawLine(c + Offset(-inner, -inner), c + Offset(inner, inner), xPaint);
+    canvas.drawLine(c + Offset(inner, -inner), c + Offset(-inner, inner), xPaint);
   }
 
-  void _paintEmitter(Canvas canvas, Rect rect, OpticalTile tile) {
-    final c = rect.center;
-    final col = colorForLight(tile.color);
-    final r = rect.width * 0.36;
-
-    // Directional nozzle barrel
-    final nozzle = Offset(
-      c.dx + tile.direction.dx * r * 0.95,
-      c.dy + tile.direction.dy * r * 0.95,
+  void _drawEmitter(Canvas canvas, Offset c, double cell, OpticalTile tile) {
+    final col = rgbColorFor(tile.color);
+    final r = cell * 0.36;
+    canvas.drawCircle(
+      c,
+      r * 1.15,
+      Paint()
+        ..color = col.withValues(alpha: 0.28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
+    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF1E293B));
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..color = col,
+    );
+    final nozzle = Offset(tile.direction.dx * r * 0.85, tile.direction.dy * r * 0.85);
     canvas.drawLine(
       c,
-      nozzle,
+      c + nozzle,
       Paint()
-        ..color = const Color(0xFFCBD5E1)
-        ..strokeWidth = rect.width * 0.22
+        ..color = col
+        ..strokeWidth = cell * 0.16
         ..strokeCap = StrokeCap.round,
     );
-    canvas.drawCircle(
-      nozzle,
-      rect.width * 0.08,
-      Paint()..color = col,
-    );
-
-    // Emitter metallic housing
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: <Color>[Color(0xFF475569), Color(0xFF1E293B)],
-        ).createShader(Rect.fromCircle(center: c, radius: r)),
-    );
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..color = col.withValues(alpha: 0.90)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4,
-    );
-    // Glowing core aperture
-    canvas.drawCircle(c, r * 0.44, Paint()..color = col);
-    canvas.drawCircle(c, r * 0.20, Paint()..color = Colors.white);
+    canvas.drawCircle(c, r * 0.45, Paint()..color = col);
+    canvas.drawCircle(c, r * 0.22, Paint()..color = Colors.white);
   }
 
-  void _paintReceiver(
+  void _drawReceiver(
     Canvas canvas,
-    Rect rect,
+    Offset c,
+    double cell,
     LightColor requiredColor,
-    LightColor incomingColor,
-    double pulse,
+    LightColor incoming,
   ) {
-    final c = rect.center;
-    final targetCol = colorForLight(requiredColor);
-    final isLit = incomingColor == requiredColor;
-    final r = rect.width * 0.36;
+    final req = rgbColorFor(requiredColor);
+    final isLit = incoming == requiredColor;
+    final r = cell * 0.37;
 
-    // Outer radiant aura when energized!
     if (isLit) {
+      final glowScale = 1.45 + 0.35 * math.sin(victoryProgress * math.pi);
       canvas.drawCircle(
         c,
-        r * 1.45,
+        r * glowScale,
         Paint()
-          ..shader = RadialGradient(
-            colors: <Color>[
-              targetCol.withValues(alpha: 0.55 * pulse),
-              targetCol.withValues(alpha: 0.0),
-            ],
-          ).createShader(Rect.fromCircle(center: c, radius: r * 1.45)),
+          ..color = req.withValues(alpha: 0.45)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
       );
     }
 
-    // Hexagonal crystal prism body
     final hex = Path();
     for (var i = 0; i < 6; i++) {
-      final a = (math.pi / 3.0) * i - math.pi / 2.0;
+      final a = (math.pi / 3) * i - math.pi / 6;
       final pt = Offset(c.dx + math.cos(a) * r, c.dy + math.sin(a) * r);
       if (i == 0) {
         hex.moveTo(pt.dx, pt.dy);
@@ -344,165 +406,298 @@ class OpticsBoardPainter extends CustomPainter {
       hex,
       Paint()
         ..color = isLit
-            ? targetCol.withValues(alpha: 0.92)
-            : targetCol.withValues(alpha: 0.16),
+            ? req.withValues(alpha: 0.90)
+            : const Color(0xFF0F172A).withValues(alpha: 0.90),
     );
     canvas.drawPath(
       hex,
       Paint()
-        ..color = targetCol
         ..style = PaintingStyle.stroke
-        ..strokeWidth = isLit ? 3.0 : 2.2,
+        ..strokeWidth = isLit ? 2.8 : 2.2
+        ..color = req,
     );
 
-    // Center crystal star/gem
-    canvas.drawCircle(
-      c,
-      isLit ? r * 0.36 : r * 0.22,
-      Paint()
-        ..color = isLit
-            ? Colors.white.withValues(alpha: 0.95)
-            : targetCol.withValues(alpha: 0.75),
-    );
+    if (isLit) {
+      canvas.drawCircle(c, r * 0.34, Paint()..color = Colors.white);
+    } else if (!incoming.isNone) {
+      canvas.drawCircle(
+        c,
+        r * 0.26,
+        Paint()..color = rgbColorFor(incoming).withValues(alpha: 0.85),
+      );
+    }
   }
 
-  void _paintMirror(Canvas canvas, Rect rect, int orientation) {
-    final c = rect.center;
-    final r = rect.width * 0.36;
-
-    // Interactive circular mount socket (signals tappable rotatable tile!)
+  void _drawMirror(Canvas canvas, Offset c, double cell, OpticalTile tile) {
+    final r = cell * 0.34;
     canvas.drawCircle(
       c,
       r * 1.05,
-      Paint()..color = const Color(0xFF1E293B).withValues(alpha: 0.72),
+      Paint()..color = const Color(0xFF1E293B).withValues(alpha: 0.65),
     );
     canvas.drawCircle(
       c,
       r * 1.05,
       Paint()
-        ..color = const Color(0xFF94A3B8).withValues(alpha: 0.35)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
+        ..strokeWidth = tile.playerPlaced ? 2.0 : 1.2
+        ..color = tile.playerPlaced
+            ? const Color(0xFF22E58B).withValues(alpha: 0.85)
+            : Colors.white.withValues(alpha: 0.22),
     );
-
-    // Diagonal reflective mirror blade ('/' if 0, '\' if 1)
-    final p1 = orientation == 0
-        ? Offset(c.dx - r * 0.78, c.dy + r * 0.78)
-        : Offset(c.dx - r * 0.78, c.dy - r * 0.78);
-    final p2 = orientation == 0
-        ? Offset(c.dx + r * 0.78, c.dy - r * 0.78)
-        : Offset(c.dx + r * 0.78, c.dy + r * 0.78);
-
-    // Metallic backing
+    final Offset a;
+    final Offset b;
+    if (tile.orientation == 0) {
+      a = c + Offset(-r * 0.82, r * 0.82);
+      b = c + Offset(r * 0.82, -r * 0.82);
+    } else {
+      a = c + Offset(-r * 0.82, -r * 0.82);
+      b = c + Offset(r * 0.82, r * 0.82);
+    }
     canvas.drawLine(
-      p1,
-      p2,
+      a,
+      b,
       Paint()
         ..color = const Color(0xFF64748B)
-        ..strokeWidth = math.max(7.0, rect.width * 0.16)
+        ..strokeWidth = cell * 0.13
         ..strokeCap = StrokeCap.round,
     );
-    // Bright silver reflective face
     canvas.drawLine(
-      p1,
-      p2,
+      a,
+      b,
       Paint()
         ..color = const Color(0xFFE0F2FE)
-        ..strokeWidth = math.max(3.6, rect.width * 0.085)
-        ..strokeCap = StrokeCap.round,
-    );
-    // Specular white highlight
-    canvas.drawLine(
-      Offset.lerp(p1, p2, 0.2)!,
-      Offset.lerp(p1, p2, 0.8)!,
-      Paint()
-        ..color = Colors.white
-        ..strokeWidth = 1.6
+        ..strokeWidth = cell * 0.065
         ..strokeCap = StrokeCap.round,
     );
   }
 
-  void _paintSplitter(Canvas canvas, Rect rect, int orientation, double pulse) {
-    final c = rect.center;
-    final r = rect.width * 0.38;
-
-    // Translucent prism mount
+  void _drawSplitter(Canvas canvas, Offset c, double cell, OpticalTile tile) {
+    final r = cell * 0.35;
     canvas.drawCircle(
       c,
-      r * 1.04,
-      Paint()..color = const Color(0xFF0E7490).withValues(alpha: 0.28),
+      r * 1.05,
+      Paint()..color = const Color(0xFF0E2A47).withValues(alpha: 0.72),
     );
     canvas.drawCircle(
       c,
-      r * 1.04,
+      r * 1.05,
       Paint()
-        ..color = const Color(0xFF38BDF8).withValues(alpha: 0.65)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
+        ..strokeWidth = tile.playerPlaced ? 2.2 : 1.5
+        ..color = tile.playerPlaced
+            ? const Color(0xFF22E58B).withValues(alpha: 0.90)
+            : const Color(0xFF38BDF8).withValues(alpha: 0.65),
     );
-
-    final p1 = orientation == 0
-        ? Offset(c.dx - r * 0.80, c.dy + r * 0.80)
-        : Offset(c.dx - r * 0.80, c.dy - r * 0.80);
-    final p2 = orientation == 0
-        ? Offset(c.dx + r * 0.80, c.dy - r * 0.80)
-        : Offset(c.dx + r * 0.80, c.dy + r * 0.80);
-
-    // Half-silvered golden-cyan crystal splitter beam
+    final Offset a;
+    final Offset b;
+    if (tile.orientation == 0) {
+      a = c + Offset(-r * 0.82, r * 0.82);
+      b = c + Offset(r * 0.82, -r * 0.82);
+    } else {
+      a = c + Offset(-r * 0.82, -r * 0.82);
+      b = c + Offset(r * 0.82, r * 0.82);
+    }
     canvas.drawLine(
-      p1,
-      p2,
+      a,
+      b,
       Paint()
-        ..color = const Color(0xFF38BDF8).withValues(alpha: 0.68)
-        ..strokeWidth = math.max(8.0, rect.width * 0.18)
+        ..color = const Color(0xFF38BDF8)
+        ..strokeWidth = cell * 0.12
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawLine(
-      p1,
-      p2,
+      a,
+      b,
       Paint()
-        ..color = const Color(0xFFFFE047).withValues(alpha: 0.92)
-        ..strokeWidth = math.max(2.6, rect.width * 0.06)
+        ..color = const Color(0xFFFFE047)
+        ..strokeWidth = cell * 0.055
         ..strokeCap = StrokeCap.round,
     );
+    canvas.drawCircle(c, cell * 0.065, Paint()..color = Colors.white);
+  }
 
-    // Center diamond prism node (distinguishes splitter from solid mirror!)
-    final dr = r * 0.32;
+  void _drawFilter(Canvas canvas, Offset c, double cell, LightColor color) {
+    final col = rgbColorFor(color);
+    final r = cell * 0.34;
     final diamond = Path()
-      ..moveTo(c.dx, c.dy - dr)
-      ..lineTo(c.dx + dr, c.dy)
-      ..lineTo(c.dx, c.dy + dr)
-      ..lineTo(c.dx - dr, c.dy)
+      ..moveTo(c.dx, c.dy - r)
+      ..lineTo(c.dx + r, c.dy)
+      ..lineTo(c.dx, c.dy + r)
+      ..lineTo(c.dx - r, c.dy)
       ..close();
+    canvas.drawPath(diamond, Paint()..color = col.withValues(alpha: 0.32));
     canvas.drawPath(
       diamond,
-      Paint()..color = Colors.white.withValues(alpha: 0.88 * pulse),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..color = col,
+    );
+    canvas.drawCircle(c, r * 0.22, Paint()..color = col);
+  }
+
+  void _drawPortal(Canvas canvas, Offset c, double cell, int group) {
+    final primary = group == 0
+        ? const Color(0xFF22E8FF)
+        : const Color(0xFFF04BFF);
+    final secondary = group == 0
+        ? const Color(0xFFFF9F1C)
+        : const Color(0xFFFFE047);
+    final r = cell * 0.36;
+    final rot = reducedMotion ? 0.4 : phase * math.pi * 2;
+
+    canvas.drawCircle(
+      c,
+      r * 1.25,
+      Paint()
+        ..color = primary.withValues(alpha: 0.30)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+    );
+    canvas.drawCircle(c, r * 0.85, Paint()..color = const Color(0xFF040817));
+
+    final rect = Rect.fromCircle(center: c, radius: r);
+    canvas.drawArc(
+      rect,
+      rot,
+      math.pi * 1.25,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.0
+        ..strokeCap = StrokeCap.round
+        ..color = primary,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.65),
+      -rot * 1.5,
+      math.pi * 1.15,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..color = secondary,
+    );
+    canvas.drawCircle(c, r * 0.22, Paint()..color = Colors.white);
+  }
+
+  void _drawHazard(Canvas canvas, Offset c, double cell, bool tripped) {
+    final r = cell * 0.36;
+    final pulse = reducedMotion
+        ? 0.9
+        : 0.65 + 0.35 * math.sin(phase * math.pi * 6);
+
+    if (tripped) {
+      canvas.drawCircle(
+        c,
+        r * (1.35 + 0.25 * pulse),
+        Paint()
+          ..color = const Color(0xFFFF1E42).withValues(alpha: 0.55)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+      );
+    }
+
+    // 8-point spiky dark overload crystal
+    final star = Path();
+    for (var i = 0; i < 16; i++) {
+      final rad = i.isEven ? r : r * 0.52;
+      final a = (math.pi / 8) * i;
+      final pt = Offset(c.dx + math.cos(a) * rad, c.dy + math.sin(a) * rad);
+      if (i == 0) {
+        star.moveTo(pt.dx, pt.dy);
+      } else {
+        star.lineTo(pt.dx, pt.dy);
+      }
+    }
+    star.close();
+    canvas.drawPath(
+      star,
+      Paint()
+        ..color = tripped
+            ? const Color(0xFFFF1E42)
+            : const Color(0xFF3B0A18),
+    );
+    canvas.drawPath(
+      star,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = tripped ? 2.6 : 1.8
+        ..color = const Color(0xFFFF4D6D).withValues(alpha: pulse),
+    );
+    canvas.drawCircle(
+      c,
+      r * 0.22,
+      Paint()..color = tripped ? Colors.white : const Color(0xFFFF4D6D),
     );
   }
 
-  void _paintFilter(Canvas canvas, Rect rect, LightColor filterColor) {
-    final c = rect.center;
-    final col = colorForLight(filterColor);
-    final r = rect.width * 0.34;
+  void _drawVictoryShowcase(
+    Canvas canvas,
+    Rect boardRect,
+    double ox,
+    double oy,
+    double cell,
+    int w,
+    int h,
+  ) {
+    final t = victoryProgress.clamp(0.0, 1.0);
+    final fade = (1.0 - t).clamp(0.0, 1.0);
 
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()..color = col.withValues(alpha: 0.28),
-    );
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..color = col
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.0,
-    );
-    canvas.drawCircle(
-      c,
-      r * 0.45,
-      Paint()..color = col.withValues(alpha: 0.80),
-    );
+    // 1. Expanding iridescent shockwave rings from every energized receiver!
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final tile = engine.tileAt(x, y);
+        if (tile.kind == OpticalTileKind.receiver) {
+          final rc = Offset(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell);
+          final col = rgbColorFor(tile.color);
+          canvas.drawCircle(
+            rc,
+            cell * (0.4 + 2.1 * Curves.easeOutCubic.transform(t)),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3.2 * (0.3 + 0.7 * fade)
+              ..color = col.withValues(alpha: 0.75 * fade),
+          );
+          canvas.drawCircle(
+            rc,
+            cell * (0.2 + 1.3 * Curves.easeOutCubic.transform(t)),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.0 * fade
+              ..color = Colors.white.withValues(alpha: 0.85 * fade),
+          );
+        }
+      }
+    }
+
+    // 2. Celebratory prism sparkles bursting across the board!
+    const sparkColors = <Color>[
+      Color(0xFF22E8FF),
+      Color(0xFFFFE047),
+      Color(0xFF22E58B),
+      Color(0xFFF04BFF),
+      Color(0xFFFFFFFF),
+    ];
+    for (var i = 0; i < 18; i++) {
+      final angle = (i / 18.0) * math.pi * 2 + 0.3;
+      final dist = boardRect.shortestSide * (0.12 + 0.38 * Curves.easeOut.transform(t)) * (0.65 + (i % 3) * 0.2);
+      final pt = boardRect.center +
+          Offset(math.cos(angle) * dist, math.sin(angle) * dist - t * 24);
+      final sr = (3.5 + (i % 3) * 1.8) * (0.4 + 0.6 * fade);
+      final col = sparkColors[i % sparkColors.length].withValues(alpha: 0.9 * fade);
+      final star = Path()
+        ..moveTo(pt.dx, pt.dy - sr)
+        ..lineTo(pt.dx + sr * 0.3, pt.dy - sr * 0.3)
+        ..lineTo(pt.dx + sr, pt.dy)
+        ..lineTo(pt.dx + sr * 0.3, pt.dy + sr * 0.3)
+        ..lineTo(pt.dx, pt.dy + sr)
+        ..lineTo(pt.dx - sr * 0.3, pt.dy + sr * 0.3)
+        ..lineTo(pt.dx - sr, pt.dy)
+        ..lineTo(pt.dx - sr * 0.3, pt.dy - sr * 0.3)
+        ..close();
+      canvas.drawPath(star, Paint()..color = col);
+    }
   }
 
   @override

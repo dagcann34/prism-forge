@@ -144,16 +144,15 @@ void main() {
       );
     }
 
-    // 2. Live RGB Synthesis Gameplay — Chamber #24 (Pure White Light RGB!)
+    // 2. Live Quantum Portal Gameplay — Chamber #63 (Two-Side Split with Portals!)
     await pumpApp(
       tester,
       physicalSize: physicalSize,
       dpr: dpr,
       saveData: richSave,
-      initialChamberId: 24,
+      initialChamberId: 63,
       skipSplash: true,
     );
-    // Tap Hint so the glowing gold mirror guidance halo is visible!
     await tester.tap(find.byKey(const ValueKey<String>('hint_button')));
     await tester.pumpAndSettle();
     await expectLater(
@@ -161,21 +160,21 @@ void main() {
       matchesGoldenFile('goldens/${prefix}_02_gameplay.png'),
     );
 
-    // 3. 40-Chamber 4-Realm Optical Atlas Picker
-    await tester.tap(find.byKey(const ValueKey<String>('chambers_button')));
+    // 3. Prism Observatory Meta-Goal & Laser Styles Sheet
+    await tester.tap(find.byKey(const ValueKey<String>('observatory_button')));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/${prefix}_03_journey_map.png'),
     );
 
-    // 4. Grand Finale — Chamber #39 (Star Cathedral: Yellow + Cyan + Magenta + White!)
+    // 4. Overload Hazard RGB Forge — Chamber #84 (Crimson Theme + Dark Hazards + RGB White!)
     await pumpApp(
       tester,
       physicalSize: physicalSize,
       dpr: dpr,
       saveData: richSave,
-      initialChamberId: 39,
+      initialChamberId: 84,
       skipSplash: true,
     );
     await expectLater(

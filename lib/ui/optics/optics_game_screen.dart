@@ -1,10 +1,13 @@
-/// PRISM FORGE 2.0 — Real-Time RGB Optical Laser & Mirror Routing Puzzle Screen.
+/// PRISM FORGE 2.1 — Real-Time RGB Optical Laser & Mirror Routing Atelier.
 ///
-/// Completely original gameplay built from scratch:
-/// - Tap mirrors & half-silvered beam splitters to rotate 90° and route live RGB lasers
-/// - True additive light mixing (R+G=Yellow, R+B=Magenta, G+B=Cyan, R+G+B=White)
-/// - 40 handcrafted chambers across 4 Realms + Daily Optical Challenge
-/// - Native iPad Two-Column Optical Atelier layout + One-Handed iPhone layout
+/// Features:
+/// - 120 handcrafted & verified optical chambers across 6 Realms + Endless Lab + Daily Circuit
+/// - 12 distinct lush visual chamber themes + 4 unlockable Laser Beam Styles
+/// - Inventory Toolbelt Placement (place & pick up mirrors/splitters), Quantum Portals,
+///   Overload Hazard Crystals, and Move-Limited Boss Cathedrals
+/// - Radiant Victory Showcase Animation keeping the completed glowing circuit visible!
+/// - Prism Observatory Meta-Goal (6 Prism Monuments & 5 Mastery Ranks)
+/// - Native iPad Two-Column Optical Atelier + One-Handed iPhone layout
 library;
 
 import 'dart:async';
@@ -19,12 +22,15 @@ import '../../audio/prism_synth.dart';
 import '../../engine/models.dart';
 import '../../optics/optics_chambers.dart';
 import '../../optics/optics_engine.dart';
+import '../../optics/optics_themes.dart';
 import '../../services/achievements_service.dart';
 import '../../services/ad_service.dart';
 import '../../storage/prism_storage.dart';
 import '../widgets/prism_juicy_button.dart';
 import '../widgets/prism_launch_splash.dart';
 import 'optics_board_painter.dart';
+
+enum _OpticsPlayMode { campaign, daily, endless }
 
 class OpticsGameScreen extends StatefulWidget {
   const OpticsGameScreen({
@@ -49,19 +55,32 @@ class OpticsGameScreen extends StatefulWidget {
 }
 
 class _OpticsGameScreenState extends State<OpticsGameScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _ticker;
+  late final AnimationController _victoryCtrl;
   late OpticsEngine _engine;
   PrismSaveData _save = const PrismSaveData();
   bool _showSplash = true;
-  bool _isDailyMode = false;
+  _OpticsPlayMode _playMode = _OpticsPlayMode.campaign;
+  int _endlessStreak = 0;
+  int _selectedLaserStyle = 0;
+  OpticalToolKind? _selectedTool;
+  bool _removeToolActive = false;
   OpticalHint? _activeHint;
   (int, int)? _lastTapped;
+  bool _showVictoryCard = false;
 
   AppLocale get _locale => _save.locale;
   bool get _isTr => _locale == AppLocale.tr;
   int get _totalStars =>
       _save.questStarsByStage.values.fold<int>(0, (sum, v) => sum + v);
+  OpticalChamberTheme get _theme =>
+      OpticalThemeCatalog.forIndex(_engine.chamber.themeIndex);
+  LaserBeamStyle get _beamStyle =>
+      OpticalThemeCatalog.laserStyles[_selectedLaserStyle.clamp(
+        0,
+        OpticalThemeCatalog.laserStyles.length - 1,
+      )];
 
   @override
   void initState() {
@@ -70,11 +89,22 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     _engine = OpticsEngine(
       chamber: OpticalChamberCatalog.byId(widget.initialChamberId),
     );
+    _autoSelectInitialTool();
     _ticker = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 6),
       value: 0.25,
     );
+    _victoryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1350),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed &&
+            mounted &&
+            _engine.isSolved) {
+          setState(() => _showVictoryCard = true);
+        }
+      });
     unawaited(_bootstrap());
   }
 
@@ -87,9 +117,10 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
       if (widget.initialChamberId == 1 && loaded.currentQuestStage > 1) {
         final safeId = loaded.currentQuestStage.clamp(
           1,
-          OpticalChamberCatalog.chambers40.length,
+          OpticalChamberCatalog.chambers120.length,
         );
         _engine.loadChamber(OpticalChamberCatalog.byId(safeId));
+        _autoSelectInitialTool();
       }
     });
     if (!_save.reducedMotion) {
@@ -103,8 +134,20 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   @override
   void dispose() {
     _ticker.dispose();
+    _victoryCtrl.dispose();
     widget.adService.dispose();
     super.dispose();
+  }
+
+  void _autoSelectInitialTool() {
+    _removeToolActive = false;
+    if (_engine.remainingToolCount(OpticalToolKind.mirror) > 0) {
+      _selectedTool = OpticalToolKind.mirror;
+    } else if (_engine.remainingToolCount(OpticalToolKind.splitter) > 0) {
+      _selectedTool = OpticalToolKind.splitter;
+    } else {
+      _selectedTool = null;
+    }
   }
 
   Future<void> _persistSave(PrismSaveData updated) async {
@@ -128,20 +171,26 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     if (mounted) setState(() {});
   }
 
-  void _loadChamber(OpticalChamberSpec spec, {bool daily = false}) {
+  void _loadChamber(
+    OpticalChamberSpec spec, {
+    _OpticsPlayMode mode = _OpticsPlayMode.campaign,
+  }) {
+    _victoryCtrl.reset();
     setState(() {
-      _isDailyMode = daily;
+      _playMode = mode;
       _activeHint = null;
       _lastTapped = null;
+      _showVictoryCard = false;
       _engine.loadChamber(spec);
+      _autoSelectInitialTool();
     });
-    if (!daily) {
+    if (mode == _OpticsPlayMode.campaign) {
       unawaited(_persistSave(_save.copyWith(currentQuestStage: spec.id)));
     }
   }
 
   void _handleBoardTap(TapUpDetails details, Size boardWidgetSize) {
-    if (_engine.isSolved) return;
+    if (_engine.isSolved || _engine.isOutOfMoves) return;
     final w = _engine.width;
     final h = _engine.height;
     final cell = math.min(
@@ -154,8 +203,23 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     final gy = ((details.localPosition.dy - oy) / cell).floor();
     if (gx < 0 || gx >= w || gy < 0 || gy >= h) return;
 
-    final rotated = _engine.tapTile(gx, gy);
-    if (!rotated) return;
+    var changed = false;
+    final tappedTile = _engine.tileAt(gx, gy);
+    if (_removeToolActive && tappedTile.playerPlaced) {
+      changed = _engine.removePlacedTile(gx, gy);
+      if (changed) {
+        widget.audio.playCue(PrismSoundCue.pickup);
+        _autoSelectInitialTool();
+      }
+    } else {
+      changed = _engine.tapTile(gx, gy, selectedTool: _selectedTool);
+      if (changed && _selectedTool != null) {
+        if (_engine.remainingToolCount(_selectedTool!) <= 0) {
+          _autoSelectInitialTool();
+        }
+      }
+    }
+    if (!changed) return;
 
     if (_save.hapticsEnabled) {
       unawaited(HapticFeedback.lightImpact());
@@ -172,9 +236,17 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     if (_engine.isSolved) {
       widget.audio.playCue(PrismSoundCue.stageClear);
       if (_save.hapticsEnabled) {
-        unawaited(HapticFeedback.mediumImpact());
+        unawaited(HapticFeedback.heavyImpact());
       }
       _recordChamberVictory();
+      if (_save.reducedMotion) {
+        _victoryCtrl.value = 1.0;
+        setState(() => _showVictoryCard = true);
+      } else {
+        unawaited(_victoryCtrl.forward(from: 0.0));
+      }
+    } else if (_engine.trace.hasHazardShortCircuit) {
+      widget.audio.playCue(PrismSoundCue.fail);
     } else {
       widget.audio.playCue(PrismSoundCue.rotate);
     }
@@ -182,6 +254,20 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
 
   void _recordChamberVictory() {
     final stars = _engine.computeStars();
+    if (_playMode == _OpticsPlayMode.endless) {
+      _endlessStreak++;
+      final best = math.max(_save.bestBlitzScore, _endlessStreak);
+      unawaited(
+        _persistSave(
+          _save.copyWith(
+            bestBlitzScore: best,
+            bestEndlessScore: _save.bestEndlessScore + stars * 120,
+          ),
+        ),
+      );
+      return;
+    }
+
     final id = _engine.chamber.id;
     final prevStars = _save.questStarsByStage[id] ?? 0;
     final updatedStars = Map<int, int>.from(_save.questStarsByStage);
@@ -200,35 +286,58 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
 
   void _handleNextChamber() {
     unawaited(widget.adService.maybeShowInterstitial());
-    if (_isDailyMode) {
-      _loadChamber(OpticalChamberCatalog.byId(1), daily: false);
+    if (_playMode == _OpticsPlayMode.endless) {
+      _loadChamber(
+        OpticalChamberCatalog.generateEndlessChamber(_endlessStreak),
+        mode: _OpticsPlayMode.endless,
+      );
       return;
     }
-    final nextId = _engine.chamber.id < OpticalChamberCatalog.chambers40.length
+    if (_playMode == _OpticsPlayMode.daily) {
+      _loadChamber(OpticalChamberCatalog.byId(1), mode: _OpticsPlayMode.campaign);
+      return;
+    }
+    final nextId = _engine.chamber.id < OpticalChamberCatalog.chambers120.length
         ? _engine.chamber.id + 1
         : 1;
-    _loadChamber(OpticalChamberCatalog.byId(nextId), daily: false);
+    _loadChamber(
+      OpticalChamberCatalog.byId(nextId),
+      mode: _OpticsPlayMode.campaign,
+    );
   }
 
   void _handleHint() {
     final next = _engine.nextHint();
     if (next == null) return;
     widget.audio.playCue(PrismSoundCue.pickup);
-    setState(() => _activeHint = next);
+    setState(() {
+      _activeHint = next;
+      if (next.toolToPlace != null) {
+        _removeToolActive = false;
+        _selectedTool = next.toolToPlace;
+      }
+    });
   }
 
   void _handleUndo() {
     if (_engine.undo()) {
+      _victoryCtrl.reset();
       widget.audio.playCue(PrismSoundCue.pickup);
-      setState(() => _activeHint = null);
+      setState(() {
+        _activeHint = null;
+        _showVictoryCard = false;
+      });
     }
   }
 
   void _handleReset() {
+    _victoryCtrl.reset();
     widget.audio.playCue(PrismSoundCue.pickup);
     setState(() {
       _activeHint = null;
+      _showVictoryCard = false;
       _engine.reset();
+      _autoSelectInitialTool();
     });
   }
 
@@ -251,19 +360,17 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
       );
     }
 
+    final th = _theme;
     return Scaffold(
       key: const ValueKey<String>('optics_game_scaffold'),
-      backgroundColor: const Color(0xFF070D1F),
-      body: Container(
-        decoration: const BoxDecoration(
+      backgroundColor: th.bgTop,
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 450),
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: <Color>[
-              Color(0xFF070D1F),
-              Color(0xFF0F1B3D),
-              Color(0xFF091229),
-            ],
+            colors: <Color>[th.bgTop, th.bgMid, th.bgBottom],
           ),
         ),
         child: SafeArea(
@@ -283,6 +390,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   }
 
   Widget _buildWideStudioLayout() {
+    final th = _theme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
       child: Column(
@@ -300,10 +408,10 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                     key: const ValueKey<String>('ipad_optical_workbench'),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0D1730).withValues(alpha: 0.72),
+                      color: th.cardBg.withValues(alpha: 0.70),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
-                        color: const Color(0xFF38BDF8).withValues(alpha: 0.30),
+                        color: th.accent.withValues(alpha: 0.35),
                       ),
                     ),
                     child: _buildBoardArea(),
@@ -318,13 +426,25 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         _buildChamberHeaderCard(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _buildTelemetryRow(),
-                        const SizedBox(height: 12),
+                        if (_engine.trace.hasHazardShortCircuit) ...<Widget>[
+                          const SizedBox(height: 10),
+                          _buildHazardAlertBanner(),
+                        ],
+                        if (_engine.chamber.hasInventory) ...<Widget>[
+                          const SizedBox(height: 10),
+                          _buildInventoryDock(),
+                        ],
+                        if (_showVictoryCard) ...<Widget>[
+                          const SizedBox(height: 10),
+                          _buildVictoryBannerCard(),
+                        ],
+                        const SizedBox(height: 10),
                         _buildRgbLegendCard(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _buildActionControls(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _buildModeQuickButtons(),
                       ],
                     ),
@@ -349,15 +469,27 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _buildHeader(),
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
           _buildChamberHeaderCard(),
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
           _buildTelemetryRow(),
-          const SizedBox(height: 8),
+          if (_engine.trace.hasHazardShortCircuit) ...<Widget>[
+            const SizedBox(height: 6),
+            _buildHazardAlertBanner(),
+          ],
+          const SizedBox(height: 7),
           Expanded(child: _buildBoardArea()),
-          const SizedBox(height: 8),
-          _buildRgbLegendCard(compact: true),
-          const SizedBox(height: 8),
+          if (_showVictoryCard) ...<Widget>[
+            const SizedBox(height: 7),
+            _buildVictoryBannerCard(),
+          ] else if (_engine.chamber.hasInventory) ...<Widget>[
+            const SizedBox(height: 7),
+            _buildInventoryDock(),
+          ] else ...<Widget>[
+            const SizedBox(height: 7),
+            _buildRgbLegendCard(compact: true),
+          ],
+          const SizedBox(height: 7),
           _buildActionControls(),
           if (widget.adService.isBannerVisible) ...<Widget>[
             const SizedBox(height: 6),
@@ -369,14 +501,15 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   }
 
   Widget _buildHeader() {
+    final th = _theme;
     return Row(
       children: <Widget>[
         Container(
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: <Color>[Color(0xFF06B6D4), Color(0xFF7C3AED)],
+            gradient: LinearGradient(
+              colors: <Color>[th.accent, th.secondaryAccent],
             ),
             borderRadius: BorderRadius.circular(10),
           ),
@@ -393,37 +526,47 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 15.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 0.6,
                 ),
               ),
               Text(
-                _isTr
-                    ? 'Gerçek Zamanlı Optik Lazer Atölyesi'
-                    : 'Real-Time Optical Laser Atelier',
+                _isTr ? th.nameTr : th.nameEn,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFF94A3B8),
+                style: TextStyle(
+                  color: th.accent.withValues(alpha: 0.90),
                   fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
         ),
         PrismJuicyButton(
+          key: const ValueKey<String>('observatory_button'),
+          style: PrismJuiceStyle.gold,
+          height: 32,
+          borderRadius: 10,
+          lipHeight: 2.4,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          reducedMotion: _save.reducedMotion,
+          onTap: _openObservatoryModal,
+          child: const Icon(Icons.auto_awesome_rounded, size: 15),
+        ),
+        const SizedBox(width: 5),
+        PrismJuicyButton(
           key: const ValueKey<String>('chambers_button'),
           style: PrismJuiceStyle.lagoon,
           height: 32,
           borderRadius: 10,
           lipHeight: 2.4,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           reducedMotion: _save.reducedMotion,
           onTap: _openChamberPicker,
           child: Text(
-            _isTr ? '40 Oda' : '40 Labs',
+            _isTr ? '120 Oda' : '120 Labs',
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
           ),
         ),
@@ -467,14 +610,29 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
 
   Widget _buildChamberHeaderCard() {
     final c = _engine.chamber;
-    final realm = OpticalChamberCatalog.realms[c.realmIndex];
+    final th = _theme;
+    final realm = OpticalChamberCatalog.realms[c.realmIndex.clamp(
+      0,
+      OpticalChamberCatalog.realms.length - 1,
+    )];
+    final modeTag = _playMode == _OpticsPlayMode.daily
+        ? (_isTr ? 'GÜNLÜK OPTİK DEVRE' : 'DAILY OPTICAL CIRCUIT')
+        : _playMode == _OpticsPlayMode.endless
+            ? (_isTr
+                ? 'SONSUZ LAB • SERİ: $_endlessStreak'
+                : 'ENDLESS LAB • STREAK: $_endlessStreak')
+            : '${_isTr ? realm.nameTr : realm.nameEn} • #${c.id}/120';
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: const Color(0xFF111C3A),
+        color: th.cardBg.withValues(alpha: 0.90),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: const Color(0xFF38BDF8).withValues(alpha: 0.30),
+          color: c.isBoss
+              ? const Color(0xFFFFD84D).withValues(alpha: 0.75)
+              : th.accent.withValues(alpha: 0.35),
+          width: c.isBoss ? 1.6 : 1.0,
         ),
       ),
       child: Row(
@@ -483,16 +641,42 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  _isDailyMode
-                      ? (_isTr ? 'GÜNLÜK OPTİK DEVRE' : 'DAILY OPTICAL CIRCUIT')
-                      : '${_isTr ? realm.nameTr : realm.nameEn} • #${c.id}/40',
-                  style: const TextStyle(
-                    color: Color(0xFF38BDF8),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
-                  ),
+                Row(
+                  children: <Widget>[
+                    if (c.isBoss)
+                      Container(
+                        margin: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFD84D),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'BOSS',
+                          style: TextStyle(
+                            color: Color(0xFF1E1B08),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        modeTag,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: th.accent,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -501,18 +685,18 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 15,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Text(
                   _isTr ? c.subtitleTr : c.subtitleEn,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Color(0xFFCBD5E1),
-                    fontSize: 11,
+                    fontSize: 10.8,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -527,15 +711,13 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             child: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
+                color: th.boardSurface,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
-                ),
+                border: Border.all(color: th.accent.withValues(alpha: 0.40)),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.help_outline_rounded,
-                color: Color(0xFF7DD3FC),
+                color: th.accent,
                 size: 18,
               ),
             ),
@@ -547,6 +729,17 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
 
   Widget _buildTelemetryRow() {
     final tr = _engine.trace;
+    final hasLimit = _engine.maxMoves != null;
+    final moveLabel = hasLimit
+        ? (_isTr ? 'Kalan Hamle' : 'Moves Left')
+        : (_isTr ? 'Hamle / Hedef' : 'Moves / Par');
+    final moveVal = hasLimit
+        ? '${_engine.movesRemaining} / ${_engine.maxMoves}'
+        : '${_engine.moves} / ${_engine.chamber.parMoves}';
+    final moveColor = hasLimit && (_engine.movesRemaining ?? 9) <= 2
+        ? const Color(0xFFFF4D6D)
+        : const Color(0xFFFFE047);
+
     return Row(
       children: <Widget>[
         _telemetryPill(
@@ -554,18 +747,18 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
           value: '${tr.litReceiverCount} / ${tr.totalReceiverCount}',
           accent: tr.allReceiversSolved
               ? const Color(0xFF22E58B)
-              : const Color(0xFF22E8FF),
+              : _theme.accent,
         ),
         const SizedBox(width: 8),
         _telemetryPill(
-          label: _isTr ? 'Hamle / Hedef' : 'Moves / Par',
-          value: '${_engine.moves} / ${_engine.chamber.parMoves}',
-          accent: const Color(0xFFFFE047),
+          label: moveLabel,
+          value: moveVal,
+          accent: moveColor,
         ),
         const SizedBox(width: 8),
         _telemetryPill(
-          label: _isTr ? 'Toplam Yıldız' : 'Total Stars',
-          value: '$_totalStars / 120',
+          label: _isTr ? 'Gözlemevi ★' : 'Observatory ★',
+          value: '$_totalStars / ${OpticalChamberCatalog.maxTotalStars}',
           accent: const Color(0xFFF04BFF),
         ),
       ],
@@ -579,11 +772,11 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   }) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFF111C3A),
+          color: _theme.cardBg.withValues(alpha: 0.90),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: accent.withValues(alpha: 0.32)),
+          border: Border.all(color: accent.withValues(alpha: 0.35)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -594,11 +787,11 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Color(0xFF94A3B8),
-                fontSize: 10,
+                fontSize: 9.8,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 1),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -606,12 +799,160 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                 value,
                 style: TextStyle(
                   color: accent,
-                  fontSize: 14.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w900,
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHazardAlertBanner() {
+    return Container(
+      key: const ValueKey<String>('hazard_warning_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF450A18),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFF3860)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: Color(0xFFFF4D6D),
+            size: 16,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _isTr
+                  ? 'KISA DEVRE! Işını Karanlık Tehlike Kristalinden uzak tut!'
+                  : 'SHORT-CIRCUIT! Keep laser beams away from the Dark Hazard!',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFFFFB3C1),
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInventoryDock() {
+    final mirrors = _engine.remainingToolCount(OpticalToolKind.mirror);
+    final splitters = _engine.remainingToolCount(OpticalToolKind.splitter);
+    return Container(
+      key: const ValueKey<String>('inventory_toolbelt_dock'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: _theme.cardBg.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: const Color(0xFF22E58B).withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: <Widget>[
+          _toolChip(
+            key: const ValueKey<String>('tool_mirror_button'),
+            icon: Icons.flip_rounded,
+            label: _isTr ? 'Ayna ×$mirrors' : 'Mirror ×$mirrors',
+            selected: !_removeToolActive && _selectedTool == OpticalToolKind.mirror,
+            enabled: mirrors > 0,
+            accent: const Color(0xFF22E8FF),
+            onTap: () => setState(() {
+              _removeToolActive = false;
+              _selectedTool = OpticalToolKind.mirror;
+            }),
+          ),
+          const SizedBox(width: 6),
+          _toolChip(
+            key: const ValueKey<String>('tool_splitter_button'),
+            icon: Icons.call_split_rounded,
+            label: _isTr ? 'Bölücü ×$splitters' : 'Split ×$splitters',
+            selected: !_removeToolActive && _selectedTool == OpticalToolKind.splitter,
+            enabled: splitters > 0,
+            accent: const Color(0xFFFFE047),
+            onTap: () => setState(() {
+              _removeToolActive = false;
+              _selectedTool = OpticalToolKind.splitter;
+            }),
+          ),
+          const SizedBox(width: 6),
+          _toolChip(
+            key: const ValueKey<String>('tool_remove_button'),
+            icon: Icons.backspace_outlined,
+            label: _isTr ? 'Kaldır' : 'Pick Up',
+            selected: _removeToolActive,
+            enabled: true,
+            accent: const Color(0xFFFF6B6B),
+            onTap: () => setState(() {
+              _removeToolActive = !_removeToolActive;
+              if (_removeToolActive) _selectedTool = null;
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolChip({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required bool enabled,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        key: key,
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected
+                ? accent.withValues(alpha: 0.24)
+                : const Color(0xFF0B1328).withValues(alpha: enabled ? 0.85 : 0.4),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected
+                  ? accent
+                  : Colors.white.withValues(alpha: enabled ? 0.2 : 0.08),
+              width: selected ? 1.8 : 1.0,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: enabled ? accent : Colors.white30,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: enabled ? Colors.white : Colors.white38,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -632,20 +973,28 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                   key: const ValueKey<String>('optics_board_canvas'),
                   onTapUp: (details) => _handleBoardTap(details, boardSize),
                   child: AnimatedBuilder(
-                    animation: _ticker,
+                    animation: Listenable.merge(<Listenable>[
+                      _ticker,
+                      _victoryCtrl,
+                    ]),
                     builder: (context, _) => CustomPaint(
                       size: boardSize,
                       painter: OpticsBoardPainter(
                         engine: _engine,
+                        theme: _theme,
+                        beamStyle: _beamStyle,
                         phase: _save.reducedMotion ? 0.25 : _ticker.value,
                         reducedMotion: _save.reducedMotion,
                         hint: _activeHint,
                         lastTappedCell: _lastTapped,
+                        victoryProgress: _engine.isSolved
+                            ? (_save.reducedMotion ? 1.0 : _victoryCtrl.value)
+                            : 0.0,
                       ),
                     ),
                   ),
                 ),
-                if (_engine.isSolved) _buildVictoryOverlay(),
+                if (_engine.isOutOfMoves) _buildOutOfMovesOverlay(),
               ],
             ),
           ),
@@ -654,49 +1003,131 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     );
   }
 
-  Widget _buildVictoryOverlay() {
+  /// Sleek non-blocking Victory Banner shown BELOW the completed glowing board
+  /// after the 1.35s showcase animation finishes — so the solved laser circuit stays 100% visible!
+  Widget _buildVictoryBannerCard() {
     final stars = _engine.computeStars();
+    return Container(
+      key: const ValueKey<String>('victory_banner_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: <Color>[Color(0xFF0A2E23), Color(0xFF102447)],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF22E58B), width: 1.8),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    for (var i = 0; i < 3; i++)
+                      Icon(
+                        i < stars
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        color: const Color(0xFFFFE047),
+                        size: 18,
+                      ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _isTr ? 'DEVRE KİLİTLENDİ!' : 'CIRCUIT LOCKED!',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF22E58B),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _isTr
+                      ? '${_engine.moves} hamlede çözüldü (Hedef: ${_engine.chamber.parMoves})'
+                      : 'Solved in ${_engine.moves} moves (Par: ${_engine.chamber.parMoves})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFCBD5E1),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          PrismJuicyButton(
+            key: const ValueKey<String>('next_chamber_button'),
+            style: PrismJuiceStyle.mint,
+            height: 38,
+            borderRadius: 11,
+            lipHeight: 3.0,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            reducedMotion: _save.reducedMotion,
+            onTap: _handleNextChamber,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    _isTr ? 'SONRAKİ' : 'NEXT',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.arrow_forward_rounded, size: 16),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOutOfMovesOverlay() {
     return Positioned.fill(
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xCC070D1F),
+          color: const Color(0xCC1A0710),
           borderRadius: BorderRadius.circular(20),
         ),
         padding: const EdgeInsets.all(20),
         child: Center(
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 320),
-            padding: const EdgeInsets.all(20),
+            constraints: const BoxConstraints(maxWidth: 300),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: const Color(0xFF111C3A),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF22E58B), width: 2.0),
+              color: const Color(0xFF2B0B17),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFFF4D6D), width: 2.0),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    for (var i = 0; i < 3; i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Icon(
-                          i < stars
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          color: const Color(0xFFFFE047),
-                          size: 32,
-                        ),
-                      ),
-                  ],
+                const Icon(
+                  Icons.bolt_rounded,
+                  color: Color(0xFFFF4D6D),
+                  size: 36,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
-                  _isTr ? 'OPTİK DEVRE KİLİTLENDİ!' : 'OPTICAL CIRCUIT LOCKED!',
+                  _isTr ? 'HAMLE HAKKI BİTTİ!' : 'OUT OF MOVES!',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: Color(0xFF22E58B),
+                    color: Colors.white,
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
                   ),
@@ -704,37 +1135,30 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                 const SizedBox(height: 6),
                 Text(
                   _isTr
-                      ? '${_engine.moves} hamlede tamamlandı (Hedef: ${_engine.chamber.parMoves})'
-                      : 'Solved in ${_engine.moves} moves (Par: ${_engine.chamber.parMoves})',
+                      ? 'Boss odasını hamle bütçesi içinde tamamlamalısın.'
+                      : 'Complete the Boss Chamber within the move limit.',
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: Color(0xFFCBD5E1),
+                    color: Color(0xFFFFB3C1),
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 14),
                 PrismJuicyButton(
-                  key: const ValueKey<String>('next_chamber_button'),
-                  style: PrismJuiceStyle.mint,
-                  height: 44,
-                  borderRadius: 13,
-                  lipHeight: 3.5,
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  key: const ValueKey<String>('retry_boss_button'),
+                  style: PrismJuiceStyle.coral,
+                  height: 40,
+                  borderRadius: 12,
+                  lipHeight: 3.0,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   reducedMotion: _save.reducedMotion,
-                  onTap: _handleNextChamber,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const Icon(Icons.arrow_forward_rounded, size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        _isTr ? 'SONRAKİ ODA' : 'NEXT CHAMBER',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
+                  onTap: _handleReset,
+                  child: Text(
+                    _isTr ? 'TEKRAR DENE' : 'TRY AGAIN',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
               ],
@@ -749,18 +1173,18 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: 10,
-        vertical: compact ? 6 : 10,
+        vertical: compact ? 6 : 9,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFF111C3A),
+        color: _theme.cardBg.withValues(alpha: 0.90),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: const Color(0xFF7C3AED).withValues(alpha: 0.35),
+          color: _theme.secondaryAccent.withValues(alpha: 0.35),
         ),
       ),
       child: Wrap(
         spacing: 8,
-        runSpacing: 6,
+        runSpacing: 5,
         alignment: WrapAlignment.center,
         children: <Widget>[
           _mixChip(
@@ -791,17 +1215,14 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(
-            color: dotColor,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
         Text(
           label,
           style: const TextStyle(
             color: Color(0xFFE2E8F0),
-            fontSize: 10.5,
+            fontSize: 10.2,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -816,7 +1237,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
           child: PrismJuicyButton(
             key: const ValueKey<String>('undo_button'),
             style: PrismJuiceStyle.lagoon,
-            height: 40,
+            height: 39,
             borderRadius: 12,
             lipHeight: 2.8,
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -827,7 +1248,6 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
               fit: BoxFit.scaleDown,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   const Icon(Icons.undo_rounded, size: 15),
                   const SizedBox(width: 4),
@@ -843,12 +1263,12 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 7),
         Expanded(
           child: PrismJuicyButton(
             key: const ValueKey<String>('hint_button'),
             style: PrismJuiceStyle.gold,
-            height: 40,
+            height: 39,
             borderRadius: 12,
             lipHeight: 2.8,
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -858,7 +1278,6 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
               fit: BoxFit.scaleDown,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   const Icon(Icons.lightbulb_rounded, size: 15),
                   const SizedBox(width: 4),
@@ -874,12 +1293,48 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 7),
+        Expanded(
+          child: PrismJuicyButton(
+            key: const ValueKey<String>('endless_lab_button'),
+            style: PrismJuiceStyle.violet,
+            height: 39,
+            borderRadius: 12,
+            lipHeight: 2.8,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            reducedMotion: _save.reducedMotion,
+            onTap: () {
+              _endlessStreak = 0;
+              _loadChamber(
+                OpticalChamberCatalog.generateEndlessChamber(0),
+                mode: _OpticsPlayMode.endless,
+              );
+            },
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(Icons.all_inclusive_rounded, size: 15),
+                  const SizedBox(width: 4),
+                  Text(
+                    _isTr ? 'Sonsuz' : 'Endless',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 7),
         Expanded(
           child: PrismJuicyButton(
             key: const ValueKey<String>('reset_button'),
             style: PrismJuiceStyle.coral,
-            height: 40,
+            height: 39,
             borderRadius: 12,
             lipHeight: 2.8,
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -889,7 +1344,6 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
               fit: BoxFit.scaleDown,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   const Icon(Icons.refresh_rounded, size: 15),
                   const SizedBox(width: 4),
@@ -923,13 +1377,12 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             reducedMotion: _save.reducedMotion,
             onTap: () => _loadChamber(
               OpticalChamberCatalog.dailyForDate(DateTime.now()),
-              daily: true,
+              mode: _OpticsPlayMode.daily,
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   const Icon(Icons.calendar_today_rounded, size: 14),
                   const SizedBox(width: 5),
@@ -955,17 +1408,16 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             lipHeight: 2.6,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             reducedMotion: _save.reducedMotion,
-            onTap: _openChamberPicker,
+            onTap: _openObservatoryModal,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  const Icon(Icons.grid_view_rounded, size: 14),
+                  const Icon(Icons.auto_awesome_rounded, size: 14),
                   const SizedBox(width: 5),
                   Text(
-                    _isTr ? 'Tüm Odalar' : 'All Chambers',
+                    _isTr ? 'Gözlemevi' : 'Observatory',
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
@@ -982,16 +1434,16 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
 
   Widget _buildAdBannerSlot() {
     final fallbackLabel = _isTr
-        ? 'PRISM FORGE • Optik Lazer Atölyesi'
-        : 'PRISM FORGE • Optical Laser Atelier';
+        ? 'PRISM FORGE 2.1 • Optik Lazer Gözlemevi'
+        : 'PRISM FORGE 2.1 • Optical Laser Observatory';
     return LayoutBuilder(
       builder: (context, constraints) => AnimatedBuilder(
         animation: widget.adService.statusListenable,
         builder: (context, _) => Center(
           child: widget.adService.buildBannerWidget(
             maxWidth: constraints.maxWidth,
-            surfaceColor: const Color(0xFF111C3A),
-            borderColor: const Color(0xFF38BDF8).withValues(alpha: 0.22),
+            surfaceColor: _theme.cardBg,
+            borderColor: _theme.accent.withValues(alpha: 0.25),
             textColor: const Color(0xFF94A3B8),
             fallbackLabel: fallbackLabel,
           ),
@@ -1000,138 +1452,175 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     );
   }
 
-  void _openChamberPicker() {
+  /// Prism Observatory Meta-Goal Modal: 6 Monuments + Mastery Rank + 4 Unlockable Laser Styles!
+  void _openObservatoryModal() {
+    final rank = OpticalThemeCatalog.rankForStars(_totalStars);
     unawaited(
       showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF0D1730),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      isScrollControlled: true,
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.78,
-          minChildSize: 0.5,
-          maxChildSize: 0.92,
-          expand: false,
-          builder: (context, scrollCtrl) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-              child: Column(
-                children: <Widget>[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          _isTr
-                              ? 'Optik Odalar (4 Diyar • 40 Devre)'
-                              : 'Optical Chambers (4 Realms • 40 Circuits)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
+        context: context,
+        backgroundColor: const Color(0xFF0B132B),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        isScrollControlled: true,
+        builder: (ctx) {
+          return StatefulBuilder(
+            builder: (ctx, setModalState) {
+              return DraggableScrollableSheet(
+                initialChildSize: 0.80,
+                minChildSize: 0.55,
+                maxChildSize: 0.92,
+                expand: false,
+                builder: (context, scrollCtrl) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                    child: Column(
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    _isTr
+                                        ? 'Prizma Gözlemevi • $_totalStars/360 ★'
+                                        : 'Prism Observatory • $_totalStars/360 ★',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${_isTr ? "Rütbe:" : "Rank:"} ${_isTr ? rank.titleTr : rank.titleEn} • ${_isTr ? "Sonsuz Rekor:" : "Endless Best:"} ${_save.bestBlitzScore}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: rank.accent,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: ListView.builder(
-                      controller: scrollCtrl,
-                      itemCount: OpticalChamberCatalog.realms.length,
-                      itemBuilder: (context, realmIdx) {
-                        final realm = OpticalChamberCatalog.realms[realmIdx];
-                        final items = OpticalChamberCatalog.chambers40
-                            .where((c) => c.realmIndex == realmIdx)
-                            .toList();
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: ListView(
+                            controller: scrollCtrl,
                             children: <Widget>[
                               Text(
-                                '${realmIdx + 1}. ${_isTr ? realm.nameTr : realm.nameEn}',
+                                _isTr
+                                    ? 'Lazer Işın Temaları (Yıldızla Açılır)'
+                                    : 'Laser Beam Styles (Unlock with Stars)',
                                 style: const TextStyle(
                                   color: Color(0xFF38BDF8),
-                                  fontSize: 13,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 8),
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
-                                children: items.map((spec) {
-                                  final stars =
-                                      _save.questStarsByStage[spec.id] ?? 0;
-                                  final isCurrent =
-                                      !_isDailyMode &&
-                                      _engine.chamber.id == spec.id;
+                                children: OpticalThemeCatalog.laserStyles
+                                    .map((style) {
+                                  final unlocked =
+                                      _totalStars >= style.requiredStars;
+                                  final active =
+                                      _selectedLaserStyle == style.index;
                                   return InkWell(
-                                    key: ValueKey<String>(
-                                      'chamber_tile_${spec.id}',
-                                    ),
-                                    onTap: () {
-                                      Navigator.of(ctx).pop();
-                                      _loadChamber(spec, daily: false);
-                                    },
+                                    onTap: unlocked
+                                        ? () {
+                                            setState(
+                                              () => _selectedLaserStyle =
+                                                  style.index,
+                                            );
+                                            setModalState(() {});
+                                          }
+                                        : null,
                                     borderRadius: BorderRadius.circular(12),
                                     child: Container(
-                                      width: 82,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 8,
-                                      ),
+                                      width: 152,
+                                      padding: const EdgeInsets.all(10),
                                       decoration: BoxDecoration(
-                                        color: isCurrent
-                                            ? const Color(0xFF1D4ED8)
-                                            : const Color(0xFF162447),
+                                        color: active
+                                            ? style.swatch.withValues(
+                                                alpha: 0.22,
+                                              )
+                                            : const Color(0xFF142142),
                                         borderRadius: BorderRadius.circular(12),
                                         border: Border.all(
-                                          color: isCurrent
-                                              ? const Color(0xFF38BDF8)
+                                          color: active
+                                              ? style.swatch
                                               : Colors.white24,
                                         ),
                                       ),
-                                      child: Column(
+                                      child: Row(
                                         children: <Widget>[
-                                          Text(
-                                            '#${spec.id}',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w900,
+                                          Container(
+                                            width: 14,
+                                            height: 14,
+                                            decoration: BoxDecoration(
+                                              color: style.swatch,
+                                              shape: BoxShape.circle,
                                             ),
                                           ),
-                                          const SizedBox(height: 2),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: <Widget>[
-                                              for (var s = 0; s < 3; s++)
-                                                Icon(
-                                                  s < stars
-                                                      ? Icons.star_rounded
-                                                      : Icons
-                                                            .star_border_rounded,
-                                                  size: 12,
-                                                  color: const Color(
-                                                    0xFFFFE047,
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: <Widget>[
+                                                Text(
+                                                  _isTr
+                                                      ? style.nameTr
+                                                      : style.nameEn,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
                                                   ),
                                                 ),
-                                            ],
+                                                Text(
+                                                  unlocked
+                                                      ? (active
+                                                          ? (_isTr
+                                                              ? 'Aktif'
+                                                              : 'Active')
+                                                          : (_isTr
+                                                              ? 'Seç'
+                                                              : 'Equip'))
+                                                      : '🔒 ${style.requiredStars} ★',
+                                                  style: TextStyle(
+                                                    color: unlocked
+                                                        ? const Color(
+                                                            0xFF22E58B,
+                                                          )
+                                                        : const Color(
+                                                            0xFFFFE047,
+                                                          ),
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -1139,79 +1628,332 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                                   );
                                 }).toList(),
                               ),
+                              const SizedBox(height: 16),
+                              Text(
+                                _isTr
+                                    ? '6 Antik Prizma Anıtı (Diyar İlerlemesi)'
+                                    : '6 Ancient Prism Monuments (Realm Progress)',
+                                style: const TextStyle(
+                                  color: Color(0xFF38BDF8),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              for (final realm in OpticalChamberCatalog.realms)
+                                _buildMonumentRow(realm),
                             ],
                           ),
-                        );
-                      },
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMonumentRow(OpticalRealmMeta realm) {
+    final startId = realm.index * 20 + 1;
+    final endId = startId + 19;
+    var stars = 0;
+    for (var id = startId; id <= endId; id++) {
+      stars += _save.questStarsByStage[id] ?? 0;
+    }
+    final pct = (stars / 60.0).clamp(0.0, 1.0);
+    final th = OpticalThemeCatalog.forIndex(realm.index * 2);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: th.cardBg.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: th.accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                pct >= 1.0 ? Icons.verified_rounded : Icons.diamond_rounded,
+                color: th.accent,
+                size: 18,
               ),
-            );
-          },
-        );
-      },
-    ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${realm.index + 1}. ${_isTr ? realm.monumentTr : realm.monumentEn}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                '$stars / 60 ★',
+                style: TextStyle(
+                  color: th.accent,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 6,
+              backgroundColor: Colors.white12,
+              valueColor: AlwaysStoppedAnimation<Color>(th.accent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openChamberPicker() {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: const Color(0xFF0D1730),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        isScrollControlled: true,
+        builder: (ctx) {
+          return DraggableScrollableSheet(
+            initialChildSize: 0.80,
+            minChildSize: 0.5,
+            maxChildSize: 0.92,
+            expand: false,
+            builder: (context, scrollCtrl) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                child: Column(
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            _isTr
+                                ? 'Optik Odalar (6 Diyar • 120 Devre)'
+                                : 'Optical Chambers (6 Realms • 120 Circuits)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.builder(
+                        controller: scrollCtrl,
+                        itemCount: OpticalChamberCatalog.realms.length,
+                        itemBuilder: (context, realmIdx) {
+                          final realm = OpticalChamberCatalog.realms[realmIdx];
+                          final items = OpticalChamberCatalog.chambers120
+                              .where((c) => c.realmIndex == realmIdx)
+                              .toList();
+                          final realmTheme =
+                              OpticalThemeCatalog.forIndex(realmIdx * 2);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  '${realmIdx + 1}. ${_isTr ? realm.nameTr : realm.nameEn}',
+                                  style: TextStyle(
+                                    color: realmTheme.accent,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 7,
+                                  runSpacing: 7,
+                                  children: items.map((spec) {
+                                    final stars =
+                                        _save.questStarsByStage[spec.id] ?? 0;
+                                    final isCurrent =
+                                        _playMode == _OpticsPlayMode.campaign &&
+                                        _engine.chamber.id == spec.id;
+                                    return InkWell(
+                                      key: ValueKey<String>(
+                                        'chamber_tile_${spec.id}',
+                                      ),
+                                      onTap: () {
+                                        Navigator.of(ctx).pop();
+                                        _loadChamber(
+                                          spec,
+                                          mode: _OpticsPlayMode.campaign,
+                                        );
+                                      },
+                                      borderRadius: BorderRadius.circular(11),
+                                      child: Container(
+                                        width: 68,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 7,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isCurrent
+                                              ? const Color(0xFF1D4ED8)
+                                              : spec.isBoss
+                                                  ? const Color(0xFF3B2409)
+                                                  : const Color(0xFF162447),
+                                          borderRadius:
+                                              BorderRadius.circular(11),
+                                          border: Border.all(
+                                            color: isCurrent
+                                                ? const Color(0xFF38BDF8)
+                                                : spec.isBoss
+                                                    ? const Color(0xFFFFD84D)
+                                                    : Colors.white24,
+                                          ),
+                                        ),
+                                        child: Column(
+                                          children: <Widget>[
+                                            Text(
+                                              spec.isBoss
+                                                  ? '👑#${spec.id}'
+                                                  : '#${spec.id}',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: <Widget>[
+                                                for (var s = 0; s < 3; s++)
+                                                  Icon(
+                                                    s < stars
+                                                        ? Icons.star_rounded
+                                                        : Icons
+                                                            .star_border_rounded,
+                                                    size: 11,
+                                                    color: const Color(
+                                                      0xFFFFE047,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
   void _openHowToPlay() {
     unawaited(
       showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF0F1B3D),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFF38BDF8)),
-        ),
-        title: Text(
-          _isTr ? 'Optik Lazer Rehberi' : 'Optical Laser Guide',
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF0F1B3D),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFF38BDF8)),
           ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _guideRow(
-              Icons.flip_rounded,
-              _isTr
-                  ? 'Aynalara dokunarak 90° döndür ve lazer ışınını yönlendir.'
-                  : 'Tap any Mirror to rotate it 90° and bounce the laser beam.',
+          title: Text(
+            _isTr ? 'Optik Lazer Rehberi (v2.1)' : 'Optical Laser Guide (v2.1)',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
             ),
-            const SizedBox(height: 8),
-            _guideRow(
-              Icons.call_split_rounded,
-              _isTr
-                  ? 'Işın Bölücüler ışığı hem düz geçirir hem 90° yansıtır.'
-                  : 'Beam Splitters transmit straight AND reflect 90° at once.',
-            ),
-            const SizedBox(height: 8),
-            _guideRow(
-              Icons.palette_rounded,
-              _isTr
-                  ? 'RGB Karışım: Kırmızı + Yeşil = Sarı, Kırmızı + Mavi = Eflatun, Yeşil + Mavi = Camgöbeği, Üçü = Beyaz!'
-                  : 'RGB Mixing: R+G=Yellow, R+B=Magenta, G+B=Cyan, R+G+B=White!',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _guideRow(
+                Icons.flip_rounded,
+                _isTr
+                    ? 'Aynalara dokunarak 90° döndür; envanter odalarında alttan parça seçip boş karelere yerleştir!'
+                    : 'Tap Mirrors to rotate 90°; in Engineering Labs, place tools from your dock!',
+              ),
+              const SizedBox(height: 8),
+              _guideRow(
+                Icons.trip_origin_rounded,
+                _isTr
+                    ? 'Kuantum Portallar ışını duvarların ötesindeki eş portala ışınlar.'
+                    : 'Quantum Portals teleport beams across obsidian walls to their twin.',
+              ),
+              const SizedBox(height: 8),
+              _guideRow(
+                Icons.warning_amber_rounded,
+                _isTr
+                    ? 'Karanlık Tehlike Kristaline tek bir ışın bile çarparsa kısa devre olur!'
+                    : 'Never hit a Dark Hazard Crystal — it short-circuits the bench!',
+              ),
+              const SizedBox(height: 8),
+              _guideRow(
+                Icons.palette_rounded,
+                _isTr
+                    ? 'RGB Karışım: K+Y=Sarı, K+M=Eflatun, Y+M=Camgöbeği, K+Y+M=Beyaz!'
+                    : 'RGB Mixing: R+G=Yellow, R+B=Magenta, G+B=Cyan, R+G+B=White!',
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                _isTr ? 'Anladım' : 'Got It',
+                style: const TextStyle(
+                  color: Color(0xFF38BDF8),
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
             ),
           ],
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(
-              _isTr ? 'Anladım' : 'Got It',
-              style: const TextStyle(
-                color: Color(0xFF38BDF8),
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-        ],
       ),
-    ),
     );
   }
 
@@ -1224,7 +1966,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12.5),
+            style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12.2),
           ),
         ),
       ],

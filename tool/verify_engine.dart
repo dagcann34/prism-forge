@@ -933,29 +933,68 @@ void main() {
     '  [OK] v8.0 Weekly Prism League, PF1 Cloud Transfer Codec, CRDT Merge, LiveOps & Share Card verified.',
   );
 
-  // PRISM FORGE 2.0: Verify Real-Time Optical Laser & Mirror Routing Engine (All 40 Chambers!)
+  // PRISM FORGE 2.1: Verify Real-Time Optical Laser Engine (120 Chambers + Portals + Hazards + Inventory + Endless Lab!)
   {
-    final all40 = OpticalChamberCatalog.chambers40;
-    _expect(all40.length == 40, 'v2.0 Optics: 40 handcrafted chambers defined');
+    final all120 = OpticalChamberCatalog.chambers120;
+    _expect(all120.length == 120, 'v2.1 Optics: 120 handcrafted/verified chambers defined');
     _expect(
-      OpticalChamberCatalog.realms.length == 4,
-      'v2.0 Optics: 4 progressive realms defined',
+      OpticalChamberCatalog.realms.length == 6,
+      'v2.1 Optics: 6 progressive realms defined',
     );
     var unsolvedAtStart = 0;
     var solvedByCanonical = 0;
-    for (final spec in all40) {
+    var adjacentThemeRepeats = 0;
+    for (var i = 0; i < all120.length; i++) {
+      final spec = all120[i];
+      if (i > 0 && all120[i - 1].themeIndex == spec.themeIndex) {
+        adjacentThemeRepeats++;
+      }
       final eng = OpticsEngine(chamber: spec);
       if (!eng.isSolved) unsolvedAtStart++;
       eng.applyCanonicalSolution();
-      if (eng.isSolved) solvedByCanonical++;
+      if (eng.isSolved && !eng.trace.hasHazardShortCircuit) {
+        solvedByCanonical++;
+      }
     }
     _expect(
-      unsolvedAtStart == 40,
-      'v2.0 Optics: all 40 chambers start unsolved',
+      adjacentThemeRepeats == 0,
+      'v2.1 Optics: zero consecutive chambers share the same visual theme',
     );
     _expect(
-      solvedByCanonical == 40,
-      'v2.0 Optics: all 40 chambers are 100% solved by canonical solution',
+      unsolvedAtStart == 120,
+      'v2.1 Optics: all 120 chambers start unsolved',
+    );
+    _expect(
+      solvedByCanonical == 120,
+      'v2.1 Optics: all 120 chambers solve cleanly with zero hazard short-circuits',
+    );
+
+    // Verify Endless Lab procedural generator (20 streaks)
+    var endlessOk = 0;
+    for (var s = 0; s < 20; s++) {
+      final spec = OpticalChamberCatalog.generateEndlessChamber(s);
+      final eng = OpticsEngine(chamber: spec);
+      if (!eng.isSolved) {
+        eng.applyCanonicalSolution();
+        if (eng.isSolved && !eng.trace.hasHazardShortCircuit) endlessOk++;
+      }
+    }
+    _expect(
+      endlessOk == 20,
+      'v2.1 Optics: 20/20 procedural Endless Lab circuits verified solvable',
+    );
+
+    // Verify Inventory Placement & Pick-Up (Chamber 41)
+    final invEng = OpticsEngine(chamber: OpticalChamberCatalog.byId(41));
+    _expect(
+      invEng.chamber.hasInventory &&
+          invEng.remainingToolCount(OpticalToolKind.mirror) > 0,
+      'v2.1 Optics: Realm 2 chamber provides placeable Mirror inventory',
+    );
+    final invHint = invEng.nextHint();
+    _expect(
+      invHint != null && invHint.toolToPlace != null,
+      'v2.1 Optics: hint engine recommends toolbelt placement on empty cell',
     );
 
     // Verify RGB additive mixing algebra
@@ -964,7 +1003,7 @@ void main() {
           LightColor.red.mix(LightColor.blue) == LightColor.magenta &&
           LightColor.green.mix(LightColor.blue) == LightColor.cyan &&
           LightColor.yellow.mix(LightColor.blue) == LightColor.white,
-      'v2.0 Optics: true additive RGB color mixing verified',
+      'v2.1 Optics: true additive RGB color mixing verified',
     );
 
     // Verify step-by-step Hint Solver + Undo + 3-star scoring on Chamber 30 (Prism Alchemy)
@@ -978,15 +1017,15 @@ void main() {
     }
     _expect(
       alchemy.isSolved && alchemy.computeStars() == 3,
-      'v2.0 Optics: hint solver solves Chamber #30 Prism Alchemy with 3 stars',
+      'v2.1 Optics: hint solver solves Chamber #30 Prism Alchemy with 3 stars',
     );
     _expect(
       alchemy.undo() && !alchemy.isSolved,
-      'v2.0 Optics: undo cleanly reverts last mirror rotation',
+      'v2.1 Optics: undo cleanly reverts last mirror rotation',
     );
   }
   stdout.writeln(
-    '  [OK] v2.0 Real-Time RGB Optical Laser & Mirror Engine (40/40 chambers + RGB mixing + Hint Solver) verified.',
+    '  [OK] v2.1 Real-Time RGB Optical Laser Engine (120/120 chambers + Portals + Hazards + Inventory + Endless Lab) verified.',
   );
 
   stdout.writeln('=== Summary: $_passed passed, $_failed failed ===');

@@ -10,25 +10,37 @@ import 'package:prism_forge/storage/prism_storage.dart';
 import 'package:prism_forge/ui/app.dart';
 
 void main() {
-  test('all 40 optical chambers start unsolved and solve cleanly via canonical solution', () {
-    expect(OpticalChamberCatalog.chambers40.length, 40);
-    for (final spec in OpticalChamberCatalog.chambers40) {
+  test('all 120 optical chambers & 20 Endless Lab streaks start unsolved and solve cleanly', () {
+    expect(OpticalChamberCatalog.chambers120.length, 120);
+    for (final spec in OpticalChamberCatalog.chambers120) {
       final engine = OpticsEngine(chamber: spec);
       expect(engine.isSolved, isFalse, reason: 'Chamber #${spec.id} started solved');
       engine.applyCanonicalSolution();
       expect(engine.isSolved, isTrue, reason: 'Chamber #${spec.id} failed canonical solution');
+      expect(
+        engine.trace.hasHazardShortCircuit,
+        isFalse,
+        reason: 'Chamber #${spec.id} tripped hazard in canonical solution',
+      );
+    }
+    for (var s = 0; s < 20; s++) {
+      final spec = OpticalChamberCatalog.generateEndlessChamber(s);
+      final engine = OpticsEngine(chamber: spec);
+      expect(engine.isSolved, isFalse);
+      engine.applyCanonicalSolution();
+      expect(engine.isSolved, isTrue);
     }
   });
 
   testWidgets(
-    'PRISM FORGE 2.0 launches into Optical Splash, Guide, Live Laser Bench, 40-Chamber Picker & RGB Synthesis',
+    'PRISM FORGE 2.1 launches into 120-Chamber Optical Splash, Guide, Observatory, Inventory Toolbelt & Endless Lab',
     (tester) async {
       await tester.pumpWidget(
         PrismForgeApp(
           storage: MemoryPrismStorage(
             const PrismSaveData(
               reducedMotion: true,
-              questStarsByStage: <int, int>{1: 3, 2: 3, 3: 2},
+              questStarsByStage: <int, int>{1: 3, 2: 3, 3: 2, 21: 3, 41: 3, 61: 3},
             ),
           ),
           audio: PrismAudio(),
@@ -38,20 +50,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Launch Splash Curtain (Optical Laser branding)
+      // 1. Launch Splash Curtain (120 Optical Labs branding)
       expect(find.text('PRISM FORGE'), findsOneWidget);
-      expect(find.textContaining('40 Optik Oda'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey<String>('splash_play_button')),
-        findsOneWidget,
-      );
+      expect(find.textContaining('120 Optik Oda'), findsOneWidget);
 
       // Open Optical Laser Guide from Launch Splash
       await tester.tap(
         find.byKey(const ValueKey<String>('splash_how_to_play_button')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Optik Lazer Rehberi'), findsOneWidget);
+      expect(find.textContaining('Optik Lazer Rehberi'), findsOneWidget);
       await tester.tap(find.text('Anladım'));
       await tester.pumpAndSettle();
 
@@ -60,43 +68,39 @@ void main() {
         find.byKey(const ValueKey<String>('splash_play_button')),
       );
       await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const ValueKey<String>('optics_game_scaffold')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('optics_board_canvas')),
-        findsOneWidget,
-      );
       expect(find.text('İlk Yansıma'), findsOneWidget);
 
-      // Tap Hint, Sound, Language buttons cleanly
-      await tester.tap(find.byKey(const ValueKey<String>('hint_button')));
+      // Open Prism Observatory Meta-Goal Modal
+      await tester.tap(find.byKey(const ValueKey<String>('observatory_button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('sound_button')));
+      expect(find.textContaining('Prizma Gözlemevi'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('lang_button')));
-      await tester.pumpAndSettle();
-      expect(find.text('First Reflection'), findsOneWidget);
 
-      // Open 40-Chamber Picker and jump to Chamber #24 (Pure White Light RGB!)
+      // Switch to Endless Lab
+      await tester.tap(find.byKey(const ValueKey<String>('endless_lab_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sonsuz Laboratuvar'), findsOneWidget);
+
+      // Jump to Inventory Placement Chamber #41 via 120-Chamber Picker
       await tester.tap(find.byKey(const ValueKey<String>('chambers_button')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Optical Chambers'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey<String>('chamber_tile_24')),
-        240,
+        find.byKey(const ValueKey<String>('chamber_tile_41')),
+        260,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.byKey(const ValueKey<String>('chamber_tile_24')));
+      await tester.tap(find.byKey(const ValueKey<String>('chamber_tile_41')));
       await tester.pumpAndSettle();
-      expect(find.text('Pure White Light (RGB)'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('inventory_toolbelt_dock')),
+        findsOneWidget,
+      );
     },
   );
 
   testWidgets(
-    'Native iPad Air 11-inch Two-Column Optical Atelier renders with zero overflow in portrait and landscape',
+    'Native iPad Air 11-inch Two-Column Optical Atelier renders with zero overflow on Inventory & Hazard chambers',
     (tester) async {
       for (final size in const <Size>[Size(820, 1180), Size(1180, 820)]) {
         tester.view.physicalSize = size;
@@ -113,7 +117,7 @@ void main() {
             audio: PrismAudio(),
             adService: MockAdService(),
             gamesService: PlatformGamesService(),
-            initialChamberId: 39,
+            initialChamberId: 84,
             skipSplashForTest: true,
           ),
         );

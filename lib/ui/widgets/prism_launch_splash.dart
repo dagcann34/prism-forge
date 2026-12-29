@@ -308,8 +308,8 @@ class _PrismLaunchSplashState extends State<PrismLaunchSplash>
                           ),
                           child: Text(
                             isTr
-                                ? '✨ 40 Optik Oda • 4 Diyar • Gerçek RGB Işık Sentezi'
-                                : '✨ 40 Optical Labs • 4 Realms • Real RGB Light Mixing',
+                                ? '✨ 120 Optik Oda • 6 Diyar • 12 Canlı Tema'
+                                : '✨ 120 Optical Labs • 6 Realms • 12 Lush Themes',
                             style: const TextStyle(
                               color: Color(0xFFD9FBFF),
                               fontSize: 11,
