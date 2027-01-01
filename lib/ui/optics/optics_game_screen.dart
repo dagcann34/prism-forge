@@ -29,6 +29,7 @@ import '../../storage/prism_storage.dart';
 import '../widgets/prism_juicy_button.dart';
 import '../widgets/prism_launch_splash.dart';
 import 'optics_board_painter.dart';
+import 'optics_how_to_play_dialog.dart';
 
 enum _OpticsPlayMode { campaign, daily, endless }
 
@@ -1656,8 +1657,8 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
 
   Widget _buildAdBannerSlot() {
     final fallbackLabel = _isTr
-        ? 'PRISM FORGE 2.1 • Optik Lazer Gözlemevi'
-        : 'PRISM FORGE 2.1 • Optical Laser Observatory';
+        ? 'PRISM FORGE 3.0 • Optik Lazer & Nova Atölyesi'
+        : 'PRISM FORGE 3.0 • Optical Laser & Nova Atelier';
     return LayoutBuilder(
       builder: (context, constraints) => AnimatedBuilder(
         animation: widget.adService.statusListenable,
@@ -2113,228 +2114,10 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   }
 
   void _openHowToPlay() {
-    var step = 0;
-    final steps = <({
-      IconData icon,
-      Color accent,
-      String titleTr,
-      String titleEn,
-      String bodyTr,
-      String bodyEn,
-      String tipTr,
-      String tipEn,
-    })>[
-      (
-        icon: Icons.flip_rounded,
-        accent: const Color(0xFF22E8FF),
-        titleTr: 'Aynalar & Işın Bölücüler',
-        titleEn: 'Mirrors & Beam Splitters',
-        bodyTr:
-            'Herhangi bir aynaya dokunarak 90° döndür ve lazer ışınını kristal hedeflere yönlendir. Yarı geçirgen Işın Bölücüler ışığı hem düz geçirir hem de 90° yansıtarak tek lazerle birden fazla hedefi yakmanı sağlar!',
-        bodyEn:
-            'Tap any Mirror to rotate it 90° and steer laser beams into crystal receivers. Half-silvered Beam Splitters transmit straight AND reflect 90° to power multiple crystals at once!',
-        tipTr: 'İpucu: Kristal alıcılar saydamdır — ışık içlerinden geçip arkadaki kristale ulaşabilir.',
-        tipEn: 'Tip: Crystal receivers are translucent — beams pass right through them to inline targets.',
-      ),
-      (
-        icon: Icons.construction_rounded,
-        accent: const Color(0xFF22E58B),
-        titleTr: 'Envanterden Parça Yerleştirme',
-        titleEn: 'Toolbelt Piece Placement',
-        bodyTr:
-            'Optik Mühendislik (#41+) ve ileri odalarda alttaki envanterden Ayna veya Bölücü seçip boş karelere kendin yerleştir! Yerleştirdiğin parçaya tekrar dokunarak açısını çevirebilir veya "Kaldır" ile envantere geri alabilirsin.',
-        bodyEn:
-            'In Optical Engineering (#41+) and advanced labs, pick a Mirror or Splitter from your dock and place it on any empty cell! Tap placed pieces to rotate, or use Pick Up to reclaim them.',
-        tipTr: 'İpucu: Yeşil çerçeveli parçalar senin yerleştirdiğin parçalardır.',
-        tipEn: 'Tip: Green-rimmed pieces mark the tools you placed from your dock.',
-      ),
-      (
-        icon: Icons.palette_rounded,
-        accent: const Color(0xFFFFE047),
-        titleTr: 'Gerçek RGB Işık Sentezi & Filtreler',
-        titleEn: 'True RGB Mixing & Filters',
-        bodyTr:
-            'Farklı renkli lazerleri aynı kristal alıcıda buluşturarak yeni renkler üret:\n• Kırmızı + Yeşil = Sarı\n• Kırmızı + Mavi = Eflatun\n• Yeşil + Mavi = Camgöbeği\n• Kırmızı + Yeşil + Mavi = Saf Beyaz!\nElmas şeklindeki Kromatik Filtreler içinden geçen ışını kendi rengine dönüştürür.',
-        bodyEn:
-            'Merge primary lasers inside a crystal receiver to synthesize new colors:\n• Red + Green = Yellow\n• Red + Blue = Magenta\n• Green + Blue = Cyan\n• Red + Green + Blue = Pure White!\nDiamond Chromatic Filters shift any passing beam to their wavelength.',
-        tipTr: 'İpucu: Tek bir Kırmızı lazeri bölücü ve filtrelerle Saf Beyaz ışığa dönüştürebilirsin!',
-        tipEn: 'Tip: Split one Red laser through Green & Blue filters to forge Pure White light!',
-      ),
-      (
-        icon: Icons.trip_origin_rounded,
-        accent: const Color(0xFFF04BFF),
-        titleTr: 'Kuantum Portallar & Tehlike Kristalleri',
-        titleEn: 'Quantum Portals & Hazard Crystals',
-        bodyTr:
-            'Dönen Kuantum Portallara giren lazer, duvarların ötesindeki eş portaldan aynı yönde çıkar! Ancak sivri Karanlık Tehlike Kristallerine tek bir ışın bile çarparsa devre kısa devre yapar — ışınları mutlaka etrafından dolaştır.',
-        bodyEn:
-            'Beams entering a spinning Quantum Portal teleport out of its twin in the same direction! Beware spiky Dark Hazard Crystals: hitting one triggers a short-circuit that blocks completion.',
-        tipTr: 'İpucu: Kısa devre uyarısı çıktığında kırmızı yanan tehlike kristalinden ışını uzaklaştır.',
-        tipEn: 'Tip: Whenever Short-Circuit triggers, deflect the beam away from the glowing red hazard.',
-      ),
-      (
-        icon: Icons.whatshot_rounded,
-        accent: const Color(0xFFFF8A00),
-        titleTr: 'Buzul Erimesi, Nova Bombası & 4 Açılı Prizma',
-        titleEn: 'Ice Melt, Nova Bombs & 4-Way Prisms',
-        bodyTr:
-            'Lazeri buzlu kristal bloklara çevirdiğinde eriyip paramparça olurlar ve yeni koridorlar açılır! Altın-eflatun Nova Bombasını vurduğunda 3×3 şok dalgasıyla çevresindeki tüm buzulları zincirleme patlatır. Üçgen zırhlı 4 Açılı Prizmalar ise 4 yöne döner ve yalnızca parlak yüzünden yansıtır!',
-        bodyEn:
-            'Strike Frosted Ice Blocks with a laser to melt and shatter them open! Hit a golden-magenta Nova Bomb to trigger a 3×3 chain-reaction shockwave! Armored 4-Way Corner Prisms rotate across 4 angles and only reflect from their chrome face.',
-        tipTr: 'Zorluk mu istiyorsun? Üstteki "🔥 ZOR" modunu açarak hamle limitiyle ustalaş!',
-        tipEn: 'Want a real challenge? Toggle "🔥 HARD" mode for tight move limits & no hints!',
-      ),
-      (
-        icon: Icons.auto_awesome_rounded,
-        accent: const Color(0xFFFFD84D),
-        titleTr: '150 Oda, Gözlemevi & Sonsuz Lab',
-        titleEn: '150 Labs, Observatory & Endless Mode',
-        bodyTr:
-            '7 Diyar boyunca 150 benzersiz temalı odayı çöz, hamle limitli Boss Katedrallerini fethet ve 450 yıldız toplayarak Prizma Gözlemevi\'ndeki 7 Antik Anıtı aydınlat! Yıldız biriktirdikçe 4 özel Lazer Stili açılır; sınırsız seri için Sonsuz Lab seni bekliyor.',
-        bodyEn:
-            'Conquer 150 uniquely themed labs across 7 Realms, beat Move-Limited Boss Cathedrals, and collect 450 stars to illuminate all 7 Ancient Monuments in the Prism Observatory! Unlock 4 Laser Styles or test your streak in Endless Lab.',
-        tipTr: 'Hedef hamlede (Par) bitirerek her odadan 3★ kazanabilirsin!',
-        tipEn: 'Finish within Par moves to earn 3★ on every single chamber!',
-      ),
-    ];
-
     unawaited(
       showDialog<void>(
         context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final cur = steps[step];
-            return AlertDialog(
-              backgroundColor: const Color(0xFF0D1633),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(22),
-                side: BorderSide(color: cur.accent.withValues(alpha: 0.75), width: 1.5),
-              ),
-              title: Row(
-                children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: cur.accent.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(cur.icon, color: cur.accent, size: 22),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          _isTr
-                              ? 'Optik Lazer Rehberi • Adım ${step + 1} / ${steps.length}'
-                              : 'Optical Guide • Step ${step + 1} / ${steps.length}',
-                          style: TextStyle(
-                            color: cur.accent,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          _isTr ? cur.titleTr : cur.titleEn,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      _isTr ? cur.bodyTr : cur.bodyEn,
-                      style: const TextStyle(
-                        color: Color(0xFFE2E8F0),
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: cur.accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: cur.accent.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Text(
-                        _isTr ? cur.tipTr : cur.tipEn,
-                        style: TextStyle(
-                          color: cur.accent,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        for (var i = 0; i < steps.length; i++)
-                          Container(
-                            width: i == step ? 20 : 7,
-                            height: 7,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            decoration: BoxDecoration(
-                              color: i == step ? cur.accent : Colors.white24,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              actions: <Widget>[
-                if (step > 0)
-                  TextButton(
-                    key: const ValueKey<String>('guide_prev_button'),
-                    onPressed: () => setModalState(() => step--),
-                    child: Text(
-                      _isTr ? 'Geri' : 'Back',
-                      style: const TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                TextButton(
-                  key: const ValueKey<String>('guide_next_button'),
-                  onPressed: () {
-                    if (step < steps.length - 1) {
-                      setModalState(() => step++);
-                    } else {
-                      Navigator.of(ctx).pop();
-                    }
-                  },
-                  child: Text(
-                    step < steps.length - 1
-                        ? (_isTr ? 'İleri →' : 'Next →')
-                        : (_isTr ? 'Anladım!' : 'Got It!'),
-                    style: TextStyle(
-                      color: cur.accent,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+        builder: (ctx) => OpticsHowToPlayDialog(isTr: _isTr),
       ),
     );
   }
