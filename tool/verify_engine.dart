@@ -933,20 +933,20 @@ void main() {
     '  [OK] v8.0 Weekly Prism League, PF1 Cloud Transfer Codec, CRDT Merge, LiveOps & Share Card verified.',
   );
 
-  // PRISM FORGE 2.1: Verify Real-Time Optical Laser Engine (120 Chambers + Portals + Hazards + Inventory + Endless Lab!)
+  // PRISM FORGE 3.0: Verify Real-Time Optical Laser Engine (150 Chambers + Ice Melt + Nova Bombs + 4-Way Prisms + Portals + Hazards + Inventory + Endless Lab!)
   {
-    final all120 = OpticalChamberCatalog.chambers120;
-    _expect(all120.length == 120, 'v2.1 Optics: 120 handcrafted/verified chambers defined');
+    final all150 = OpticalChamberCatalog.chambers150;
+    _expect(all150.length == 150, 'v3.0 Optics: 150 handcrafted/verified chambers defined');
     _expect(
-      OpticalChamberCatalog.realms.length == 6,
-      'v2.1 Optics: 6 progressive realms defined',
+      OpticalChamberCatalog.realms.length == 7,
+      'v3.0 Optics: 7 progressive realms defined',
     );
     var unsolvedAtStart = 0;
     var solvedByCanonical = 0;
     var adjacentThemeRepeats = 0;
-    for (var i = 0; i < all120.length; i++) {
-      final spec = all120[i];
-      if (i > 0 && all120[i - 1].themeIndex == spec.themeIndex) {
+    for (var i = 0; i < all150.length; i++) {
+      final spec = all150[i];
+      if (i > 0 && all150[i - 1].themeIndex == spec.themeIndex) {
         adjacentThemeRepeats++;
       }
       final eng = OpticsEngine(chamber: spec);
@@ -958,15 +958,29 @@ void main() {
     }
     _expect(
       adjacentThemeRepeats == 0,
-      'v2.1 Optics: zero consecutive chambers share the same visual theme',
+      'v3.0 Optics: zero consecutive chambers share the same visual theme',
     );
     _expect(
-      unsolvedAtStart == 120,
-      'v2.1 Optics: all 120 chambers start unsolved',
+      unsolvedAtStart == 150,
+      'v3.0 Optics: all 150 chambers start unsolved',
     );
     _expect(
-      solvedByCanonical == 120,
-      'v2.1 Optics: all 120 chambers solve cleanly with zero hazard short-circuits',
+      solvedByCanonical == 150,
+      'v3.0 Optics: all 150 chambers solve cleanly with zero hazard short-circuits',
+    );
+
+    // Verify Nova Bomb 3x3 Chain Detonation on Chamber #5 & #122!
+    final nova5 = OpticsEngine(chamber: OpticalChamberCatalog.byId(5));
+    nova5.applyCanonicalSolution();
+    _expect(
+      nova5.isSolved && nova5.shatteredCount == 5,
+      'v3.0 Optics: Chamber #5 Nova Bomb shatters 1 bomb + 4 surrounding ice blocks',
+    );
+    final chain122 = OpticsEngine(chamber: OpticalChamberCatalog.byId(122));
+    chain122.applyCanonicalSolution();
+    _expect(
+      chain122.isSolved && chain122.shatteredCount >= 6,
+      'v3.0 Optics: Chamber #122 Double Nova Bomb chain-shatters 6+ tiles with 4-Way Prisms',
     );
 
     // Verify Endless Lab procedural generator (20 streaks)

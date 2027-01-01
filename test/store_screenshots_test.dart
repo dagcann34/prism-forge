@@ -144,13 +144,13 @@ void main() {
       );
     }
 
-    // 2. Live Quantum Portal Gameplay — Chamber #63 (Two-Side Split with Portals!)
+    // 2. Live Explosive Nova Bomb & Ice Shatter Gameplay — Chamber #122 (4-Way Prisms + Double Nova Bomb + 5 Ice Blocks!)
     await pumpApp(
       tester,
       physicalSize: physicalSize,
       dpr: dpr,
       saveData: richSave,
-      initialChamberId: 63,
+      initialChamberId: 122,
       skipSplash: true,
     );
     await tester.tap(find.byKey(const ValueKey<String>('hint_button')));
@@ -168,13 +168,13 @@ void main() {
       matchesGoldenFile('goldens/${prefix}_03_journey_map.png'),
     );
 
-    // 4. Overload Hazard RGB Forge — Chamber #84 (Crimson Theme + Dark Hazards + RGB White!)
+    // 4. Grand RGB Nova Cathedral — Chamber #126 (3D Beveled Optics + Nova Bomb + Ice + Hazards + RGB White!)
     await pumpApp(
       tester,
       physicalSize: physicalSize,
       dpr: dpr,
       saveData: richSave,
-      initialChamberId: 84,
+      initialChamberId: 126,
       skipSplash: true,
     );
     await expectLater(

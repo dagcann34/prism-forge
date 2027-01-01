@@ -58,6 +58,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     with TickerProviderStateMixin {
   late final AnimationController _ticker;
   late final AnimationController _victoryCtrl;
+  late final AnimationController _fxCtrl;
   late OpticsEngine _engine;
   PrismSaveData _save = const PrismSaveData();
   bool _showSplash = true;
@@ -69,6 +70,13 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   OpticalHint? _activeHint;
   (int, int)? _lastTapped;
   bool _showVictoryCard = false;
+
+  // v3.0 Explosive Shatter Particles, Shockwaves & Micro Screen Shake!
+  final List<OpticalShatterParticle> _particles = <OpticalShatterParticle>[];
+  final List<OpticalShockwave> _shockwaves = <OpticalShockwave>[];
+  final math.Random _fxRng = math.Random(20270101);
+  double _shakeIntensity = 0.0;
+  double _lastFxValue = 0.0;
 
   AppLocale get _locale => _save.locale;
   bool get _isTr => _locale == AppLocale.tr;
@@ -105,7 +113,119 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
           setState(() => _showVictoryCard = true);
         }
       });
+    _fxCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..addListener(_stepFx);
     unawaited(_bootstrap());
+  }
+
+  void _stepFx() {
+    final v = _fxCtrl.value;
+    final dt = ((v - _lastFxValue).abs()).clamp(0.004, 0.05) * 0.95;
+    _lastFxValue = v;
+
+    for (var i = _particles.length - 1; i >= 0; i--) {
+      final p = _particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        _particles.removeAt(i);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 3.2 * dt; // subtle gravity on crystal shards
+      p.vx *= 0.97;
+      p.rotation += p.vRot * dt;
+    }
+    for (var i = _shockwaves.length - 1; i >= 0; i--) {
+      final sw = _shockwaves[i];
+      sw.age += dt;
+      if (sw.isDone) {
+        _shockwaves.removeAt(i);
+      }
+    }
+    _shakeIntensity *= 0.86;
+    if (_shakeIntensity < 0.15) _shakeIntensity = 0.0;
+  }
+
+  void _spawnTapSparks(int gx, int gy) {
+    if (_save.reducedMotion) return;
+    final col = _theme.accent;
+    for (var i = 0; i < 8; i++) {
+      final a = _fxRng.nextDouble() * math.pi * 2;
+      final spd = 1.4 + _fxRng.nextDouble() * 2.4;
+      _particles.add(
+        OpticalShatterParticle(
+          x: gx + 0.5,
+          y: gy + 0.5,
+          vx: math.cos(a) * spd,
+          vy: math.sin(a) * spd - 0.5,
+          size: 3.0 + _fxRng.nextDouble() * 2.5,
+          color: i.isEven ? col : Colors.white,
+          maxLife: 0.38 + _fxRng.nextDouble() * 0.2,
+          rotation: a,
+          vRot: (_fxRng.nextDouble() - 0.5) * 10,
+          isShard: false,
+        ),
+      );
+    }
+    _lastFxValue = 0.0;
+    unawaited(_fxCtrl.forward(from: 0.0));
+  }
+
+  void _spawnExplosionEffects(List<OpticalExplosionEvent> events) {
+    if (events.isEmpty || _save.reducedMotion) return;
+    var hasBomb = false;
+    for (final ev in events) {
+      if (ev.isNovaBomb) hasBomb = true;
+      final col = ev.isNovaBomb
+          ? const Color(0xFFFFD84D)
+          : const Color(0xFF7DF9FF);
+      final label = ev.isNovaBomb
+          ? (_isTr
+              ? '💥 ×${events.length} NOVA!'
+              : '💥 ×${events.length} NOVA!')
+          : (ev.comboIndex == events.length
+              ? (_isTr ? '❄ ERİDİ!' : '❄ SHATTER!')
+              : '');
+      _shockwaves.add(
+        OpticalShockwave(
+          gridX: ev.x + 0.5,
+          gridY: ev.y + 0.5,
+          color: col,
+          maxRadiusCells: ev.isNovaBomb ? 2.6 : 1.35,
+          duration: ev.isNovaBomb ? 0.72 : 0.48,
+          label: label,
+        ),
+      );
+      final shardCount = ev.isNovaBomb ? 22 : 12;
+      for (var i = 0; i < shardCount; i++) {
+        final a = _fxRng.nextDouble() * math.pi * 2;
+        final spd = (ev.isNovaBomb ? 2.4 : 1.6) + _fxRng.nextDouble() * 3.8;
+        _particles.add(
+          OpticalShatterParticle(
+            x: ev.x + 0.5,
+            y: ev.y + 0.5,
+            vx: math.cos(a) * spd,
+            vy: math.sin(a) * spd - 1.1,
+            size: (ev.isNovaBomb ? 6.5 : 5.0) + _fxRng.nextDouble() * 4.0,
+            color: i % 3 == 0
+                ? Colors.white
+                : (ev.isNovaBomb
+                    ? (i.isEven ? const Color(0xFFFFD84D) : const Color(0xFFF04BFF))
+                    : const Color(0xFF7DF9FF)),
+            maxLife: 0.55 + _fxRng.nextDouble() * 0.35,
+            rotation: _fxRng.nextDouble() * math.pi,
+            vRot: (_fxRng.nextDouble() - 0.5) * 14,
+            isShard: true,
+          ),
+        );
+      }
+    }
+    _shakeIntensity = hasBomb ? 6.5 : 3.2;
+    _lastFxValue = 0.0;
+    unawaited(_fxCtrl.forward(from: 0.0));
   }
 
   Future<void> _bootstrap() async {
@@ -135,6 +255,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
   void dispose() {
     _ticker.dispose();
     _victoryCtrl.dispose();
+    _fxCtrl.dispose();
     widget.adService.dispose();
     super.dispose();
   }
@@ -176,6 +297,10 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     _OpticsPlayMode mode = _OpticsPlayMode.campaign,
   }) {
     _victoryCtrl.reset();
+    _fxCtrl.reset();
+    _particles.clear();
+    _shockwaves.clear();
+    _shakeIntensity = 0.0;
     setState(() {
       _playMode = mode;
       _activeHint = null;
@@ -221,9 +346,27 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
     }
     if (!changed) return;
 
-    if (_save.hapticsEnabled) {
-      unawaited(HapticFeedback.lightImpact());
+    final explosions = _engine.lastExplosions;
+    if (explosions.isNotEmpty) {
+      _spawnExplosionEffects(explosions);
+      final hasBomb = explosions.any((e) => e.isNovaBomb);
+      widget.audio.playCue(
+        hasBomb ? PrismSoundCue.prismBlast : PrismSoundCue.frostCrack,
+      );
+      if (_save.hapticsEnabled) {
+        unawaited(
+          hasBomb
+              ? HapticFeedback.heavyImpact()
+              : HapticFeedback.mediumImpact(),
+        );
+      }
+    } else {
+      _spawnTapSparks(gx, gy);
+      if (_save.hapticsEnabled) {
+        unawaited(HapticFeedback.lightImpact());
+      }
     }
+
     setState(() {
       _lastTapped = (gx, gy);
       if (_activeHint != null &&
@@ -247,7 +390,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
       }
     } else if (_engine.trace.hasHazardShortCircuit) {
       widget.audio.playCue(PrismSoundCue.fail);
-    } else {
+    } else if (explosions.isEmpty) {
       widget.audio.playCue(PrismSoundCue.rotate);
     }
   }
@@ -586,7 +729,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
           reducedMotion: _save.reducedMotion,
           onTap: _openChamberPicker,
           child: Text(
-            _isTr ? '120 Oda' : '120 Labs',
+            _isTr ? '150 Oda' : '150 Labs',
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
           ),
         ),
@@ -641,7 +784,7 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
             ? (_isTr
                 ? 'SONSUZ LAB • SERİ: $_endlessStreak'
                 : 'ENDLESS LAB • STREAK: $_endlessStreak')
-            : '${_isTr ? realm.nameTr : realm.nameEn} • #${c.id}/120';
+            : '${_isTr ? realm.nameTr : realm.nameEn} • #${c.id}/150';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -723,7 +866,47 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
+          InkWell(
+            key: const ValueKey<String>('master_mode_toggle'),
+            onTap: () {
+              _victoryCtrl.reset();
+              setState(() {
+                _showVictoryCard = false;
+                _activeHint = null;
+                _engine.setMasterMode(!_engine.masterMode);
+                _autoSelectInitialTool();
+              });
+            },
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              decoration: BoxDecoration(
+                color: _engine.masterMode
+                    ? const Color(0xFF7F1D1D)
+                    : th.boardSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: _engine.masterMode
+                      ? const Color(0xFFFF4D6D)
+                      : th.accent.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Text(
+                _engine.masterMode
+                    ? (_isTr ? '🔥 ZOR' : '🔥 HARD')
+                    : (_isTr ? 'NORMAL' : 'NORMAL'),
+                style: TextStyle(
+                  color: _engine.masterMode
+                      ? const Color(0xFFFFD84D)
+                      : const Color(0xFF94A3B8),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           InkWell(
             key: const ValueKey<String>('how_to_play_button'),
             onTap: _openHowToPlay,
@@ -996,22 +1179,41 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                     animation: Listenable.merge(<Listenable>[
                       _ticker,
                       _victoryCtrl,
+                      _fxCtrl,
                     ]),
-                    builder: (context, _) => CustomPaint(
-                      size: boardSize,
-                      painter: OpticsBoardPainter(
-                        engine: _engine,
-                        theme: _theme,
-                        beamStyle: _beamStyle,
-                        phase: _save.reducedMotion ? 0.25 : _ticker.value,
-                        reducedMotion: _save.reducedMotion,
-                        hint: _activeHint,
-                        lastTappedCell: _lastTapped,
-                        victoryProgress: _engine.isSolved
-                            ? (_save.reducedMotion ? 1.0 : _victoryCtrl.value)
-                            : 0.0,
-                      ),
-                    ),
+                    builder: (context, _) {
+                      final shakeX = _shakeIntensity > 0
+                          ? math.sin(_fxCtrl.value * math.pi * 16) *
+                              _shakeIntensity
+                          : 0.0;
+                      final shakeY = _shakeIntensity > 0
+                          ? math.cos(_fxCtrl.value * math.pi * 12) *
+                              _shakeIntensity *
+                              0.7
+                          : 0.0;
+                      return Transform.translate(
+                        offset: Offset(shakeX, shakeY),
+                        child: CustomPaint(
+                          size: boardSize,
+                          painter: OpticsBoardPainter(
+                            engine: _engine,
+                            theme: _theme,
+                            beamStyle: _beamStyle,
+                            phase: _save.reducedMotion ? 0.25 : _ticker.value,
+                            reducedMotion: _save.reducedMotion,
+                            hint: _engine.masterMode ? null : _activeHint,
+                            lastTappedCell: _lastTapped,
+                            victoryProgress: _engine.isSolved
+                                ? (_save.reducedMotion
+                                    ? 1.0
+                                    : _victoryCtrl.value)
+                                : 0.0,
+                            particles: _particles,
+                            shockwaves: _shockwaves,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
                 if (_engine.isOutOfMoves) _buildOutOfMovesOverlay(),
@@ -1504,8 +1706,8 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                                 children: <Widget>[
                                   Text(
                                     _isTr
-                                        ? 'Prizma Gözlemevi • $_totalStars/360 ★'
-                                        : 'Prism Observatory • $_totalStars/360 ★',
+                                        ? 'Prizma Gözlemevi • $_totalStars/450 ★'
+                                        : 'Prism Observatory • $_totalStars/450 ★',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -1651,8 +1853,8 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                               const SizedBox(height: 16),
                               Text(
                                 _isTr
-                                    ? '6 Antik Prizma Anıtı (Diyar İlerlemesi)'
-                                    : '6 Ancient Prism Monuments (Realm Progress)',
+                                    ? '7 Antik Prizma Anıtı (Diyar İlerlemesi)'
+                                    : '7 Ancient Prism Monuments (Realm Progress)',
                                 style: const TextStyle(
                                   color: Color(0xFF38BDF8),
                                   fontSize: 12.5,
@@ -1769,8 +1971,8 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
                         Expanded(
                           child: Text(
                             _isTr
-                                ? 'Optik Odalar (6 Diyar • 120 Devre)'
-                                : 'Optical Chambers (6 Realms • 120 Circuits)',
+                                ? 'Optik Odalar (7 Diyar • 150 Devre)'
+                                : 'Optical Chambers (7 Realms • 150 Circuits)',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1971,14 +2173,26 @@ class _OpticsGameScreenState extends State<OpticsGameScreen>
         tipEn: 'Tip: Whenever Short-Circuit triggers, deflect the beam away from the glowing red hazard.',
       ),
       (
+        icon: Icons.whatshot_rounded,
+        accent: const Color(0xFFFF8A00),
+        titleTr: 'Buzul Erimesi, Nova Bombası & 4 Açılı Prizma',
+        titleEn: 'Ice Melt, Nova Bombs & 4-Way Prisms',
+        bodyTr:
+            'Lazeri buzlu kristal bloklara çevirdiğinde eriyip paramparça olurlar ve yeni koridorlar açılır! Altın-eflatun Nova Bombasını vurduğunda 3×3 şok dalgasıyla çevresindeki tüm buzulları zincirleme patlatır. Üçgen zırhlı 4 Açılı Prizmalar ise 4 yöne döner ve yalnızca parlak yüzünden yansıtır!',
+        bodyEn:
+            'Strike Frosted Ice Blocks with a laser to melt and shatter them open! Hit a golden-magenta Nova Bomb to trigger a 3×3 chain-reaction shockwave! Armored 4-Way Corner Prisms rotate across 4 angles and only reflect from their chrome face.',
+        tipTr: 'Zorluk mu istiyorsun? Üstteki "🔥 ZOR" modunu açarak hamle limitiyle ustalaş!',
+        tipEn: 'Want a real challenge? Toggle "🔥 HARD" mode for tight move limits & no hints!',
+      ),
+      (
         icon: Icons.auto_awesome_rounded,
         accent: const Color(0xFFFFD84D),
-        titleTr: '120 Oda, Gözlemevi & Sonsuz Lab',
-        titleEn: '120 Labs, Observatory & Endless Mode',
+        titleTr: '150 Oda, Gözlemevi & Sonsuz Lab',
+        titleEn: '150 Labs, Observatory & Endless Mode',
         bodyTr:
-            '6 Diyar boyunca 120 benzersiz temalı odayı çöz, hamle limitli Boss Katedrallerini fethet ve 360 yıldız toplayarak Prizma Gözlemevi\'ndeki 6 Antik Anıtı aydınlat! Yıldız biriktirdikçe 4 özel Lazer Stili açılır; sınırsız seri için Sonsuz Lab seni bekliyor.',
+            '7 Diyar boyunca 150 benzersiz temalı odayı çöz, hamle limitli Boss Katedrallerini fethet ve 450 yıldız toplayarak Prizma Gözlemevi\'ndeki 7 Antik Anıtı aydınlat! Yıldız biriktirdikçe 4 özel Lazer Stili açılır; sınırsız seri için Sonsuz Lab seni bekliyor.',
         bodyEn:
-            'Conquer 120 uniquely themed labs across 6 Realms, beat Move-Limited Boss Cathedrals, and collect 360 stars to illuminate all 6 Ancient Monuments in the Prism Observatory! Unlock 4 Laser Styles or test your streak in Endless Lab.',
+            'Conquer 150 uniquely themed labs across 7 Realms, beat Move-Limited Boss Cathedrals, and collect 450 stars to illuminate all 7 Ancient Monuments in the Prism Observatory! Unlock 4 Laser Styles or test your streak in Endless Lab.',
         tipTr: 'Hedef hamlede (Par) bitirerek her odadan 3★ kazanabilirsin!',
         tipEn: 'Finish within Par moves to earn 3★ on every single chamber!',
       ),

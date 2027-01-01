@@ -10,9 +10,9 @@ import 'package:prism_forge/storage/prism_storage.dart';
 import 'package:prism_forge/ui/app.dart';
 
 void main() {
-  test('all 120 optical chambers & 20 Endless Lab streaks start unsolved and solve cleanly', () {
-    expect(OpticalChamberCatalog.chambers120.length, 120);
-    for (final spec in OpticalChamberCatalog.chambers120) {
+  test('all 150 optical chambers & 20 Endless Lab streaks start unsolved and solve cleanly', () {
+    expect(OpticalChamberCatalog.chambers150.length, 150);
+    for (final spec in OpticalChamberCatalog.chambers150) {
       final engine = OpticsEngine(chamber: spec);
       expect(engine.isSolved, isFalse, reason: 'Chamber #${spec.id} started solved');
       engine.applyCanonicalSolution();
@@ -50,21 +50,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Launch Splash Curtain (120 Optical Labs branding)
+      // 1. Launch Splash Curtain (150 Optical Labs branding)
       expect(find.text('PRISM FORGE'), findsOneWidget);
-      expect(find.textContaining('120 Optik Oda'), findsOneWidget);
+      expect(find.textContaining('150 Optik Oda'), findsOneWidget);
 
-      // Open Interactive 5-Step Optical Laser Guide from Launch Splash
+      // Open Interactive 6-Step Optical Laser Guide from Launch Splash
       await tester.tap(
         find.byKey(const ValueKey<String>('splash_how_to_play_button')),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Adım 1 / 5'), findsOneWidget);
+      expect(find.textContaining('Adım 1 / 6'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('guide_next_button')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Adım 2 / 5'), findsOneWidget);
+      expect(find.textContaining('Adım 2 / 6'), findsOneWidget);
       // Step through remaining pages and close
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 5; i++) {
         await tester.tap(find.byKey(const ValueKey<String>('guide_next_button')));
         await tester.pumpAndSettle();
       }
